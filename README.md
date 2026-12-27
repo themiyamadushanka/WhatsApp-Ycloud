@@ -1,6 +1,6 @@
 # WhatsApp auto-reply for YCloud
 
-Each new one-to-one customer message gets a short acknowledgment. Change the wording in [reply.js](reply.js). The function also receives the incoming message for future rules or an LLM. This version has no AI, database or external packages.
+Send **Hi**, **test** or **menu** to see three WhatsApp reply buttons. Tap each one for a text response and send **menu** to reopen. Other requests get a short acknowledgment. This menu is a session reply within the 24-hour customer service window. No outbound template is registered. Change the wording in [reply.js](reply.js). The function also receives the incoming message for future rules or an LLM. This version has no AI, database or external packages.
 
 ## Connect YCloud
 

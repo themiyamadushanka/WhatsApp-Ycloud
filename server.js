@@ -24,8 +24,7 @@ async function sendReply(message, apiKey, request) {
     body: JSON.stringify({
       from: message.to,
       ...destination,
-      type: 'text',
-      text: { body: await getReply(message) },
+      ...await getReply(message),
       externalId: message.id,
       filterBlocked: true,
       filterUnsubscribed: true

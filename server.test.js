@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { createBot } from './server.js';
 
 const credentials = { YCLOUD_API_KEY: 'test-key', YCLOUD_WEBHOOK_SECRET: 'test-secret' };
-const message = { id: 'msg-123', from: '+12025550123', to: '+12025550124', type: 'text', text: { body: 'Hi 👋' } };
+const message = { id: 'msg-123', from: '+12025550123', to: '+12025550124', type: 'text', text: { body: 'Hi' } };
 const event = { id: 'evt-123', type: 'whatsapp.inbound_message.received', whatsappInboundMessage: message };
 
 async function setup(t, env = credentials, statuses = []) {
@@ -44,8 +44,8 @@ test('signed inbound message replies once to its sender, including on redelivery
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].body.from, message.to);
   assert.equal(calls[0].body.to, message.from);
-  assert.equal(calls[0].body.type, 'text');
-  assert.ok(calls[0].body.text.body.length > 0);
+  assert.equal(calls[0].body.type, 'interactive');
+  assert.equal(calls[0].body.interactive.type, 'button');
 });
 
 test('media from a customer with a WhatsApp user ID only', async t => {
@@ -85,4 +85,27 @@ test('no credentials means no sending', async t => {
   assert.deepEqual(await (await fetch(base + '/health')).json(), { status: 'ok', configured: false });
   assert.equal(await post(event), 503);
   assert.equal(calls.length, 0);
+});
+
+test('menu buttons give distinct replies and customers can reopen the menu', async t => {
+  const { post, calls } = await setup(t);
+  async function send(content) {
+    const msg = { from: message.from, to: message.to, id: 'm' + calls.length, ...content };
+    assert.equal(await post({ ...event, id: 'evt-' + msg.id, whatsappInboundMessage: msg }), 204);
+    return calls.at(-1).body;
+  }
+  const menu = await send({ type: 'text', text: { body: 'test' } });
+  const buttons = menu.interactive.action.buttons;
+  assert.deepEqual(buttons.map(b => b.reply.title), ['Our services', 'Get a quote', 'Contact us']);
+  const expected = [/software/, /Pricing/, /call/];
+  for (const [i, button] of buttons.entries()) {
+    assert.equal(button.type, 'reply');
+    const result = await send({
+      type: 'interactive', interactive: { type: 'button_reply', button_reply: button.reply }
+    });
+    assert.equal(result.type, 'text');
+    assert.match(result.text.body, expected[i]);
+  }
+  assert.deepEqual((await send({ type: 'text', text: { body: 'MENU' } })).interactive, menu.interactive);
+  assert.equal((await send({ type: 'text', text: { body: 'Thanks 👋' } })).type, 'text');
 });
