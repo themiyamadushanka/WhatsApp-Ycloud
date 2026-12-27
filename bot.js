@@ -1,8 +1,9 @@
-import { decide, promptFor } from './public/reply.js';
+import { decide, promptFor, aiMessage } from './public/reply.js';
 
 export const pool = 'https://whresponse-gemini-tts.onrender.com/ycloud';
-export async function respond(config, message, history, token, request, timeout = 2800) {
-  const { input, ask, reply } = decide(config, message, history);
+export async function respond(config, message, history, token, request, timeout = 65000) {
+  const turn = decide(config, message, history);
+  const { input, ask, reply } = turn;
   let source = 'rules',
     result = reply;
   if (ask && token) {
@@ -13,18 +14,17 @@ export async function respond(config, message, history, token, request, timeout 
         signal: AbortSignal.timeout(timeout),
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({
-          instruction: promptFor(config),
+          format: 'whatsapp',
+          instruction: promptFor(config, false, turn),
           messages: [...history.slice(-12), input.slice(0, 4096)],
         }),
       });
-      if (!response.ok) throw new Error('Pool unavailable');
-      const answer = (await response.json()).answer?.trim();
-      if (!answer) throw new Error('Empty answer');
-      result = { type: 'text', text: { body: answer.slice(0, 4000) } };
+      if (!response.ok) throw Object.assign(new Error('Pool unavailable'), { status: response.status });
+      result = aiMessage(config, turn, await response.json());
       source = 'gemini';
-    } catch {
+    } catch (error) {
       source = 'backup';
-      console.warn('Chat unavailable, using local rules');
+      console.warn('Chat unavailable, using local reply', error.status || error.name);
     }
   }
   return { input, result, source };

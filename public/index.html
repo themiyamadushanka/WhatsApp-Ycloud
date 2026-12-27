@@ -70,12 +70,12 @@
               <h2>Reply buttons</h2>
               <small id="amount"></small>
             </div>
-            <p class="hint">Choose a button to edit its label and response.</p>
+            <p class="hint">Edit the menu and facts Gemini uses for its replies.</p>
             <div id="options"></div>
             <button class="add" id="add">＋ Add button</button>
             <div class="triggers">
               <label for="triggers">Greeting keywords</label><input id="triggers" maxlength="300" />
-              <p class="hint">Separate with commas. Customers can always type “menu”.</p>
+              <p class="hint">Separate with commas. Customers can also ask in their own words.</p>
             </div>
           </div>
           <div class="panel" id="settings" hidden>
@@ -83,11 +83,11 @@
             <label for="instructions">Agent instructions</label
             ><textarea id="instructions" rows="6" maxlength="3500"></textarea>
             <label class="toggle"
-              ><input type="checkbox" id="ai" /><span>Gemini for WhatsApp questions</span></label
+              ><input type="checkbox" id="ai" /><span>Gemini for text and button taps</span></label
             >
             <p class="hint">
-              Turn on and publish to send new customer questions and up to six recent exchanges to your
-              Gemini pool. Buttons and exact keywords still use your replies.
+              Gemini uses the last six exchanges to answer messages and button taps. It suggests quick
+              replies when useful. Publish to apply this to WhatsApp.
             </p>
             <label for="fallback">Backup reply</label
             ><textarea id="fallback" rows="3" maxlength="1000"></textarea>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { createBot } from './server.js';
 
 const credentials = { YCLOUD_API_KEY: 'test-key', YCLOUD_WEBHOOK_SECRET: 'test-secret' };
@@ -18,10 +18,11 @@ const event = {
   whatsappInboundMessage: message,
 };
 
-async function setup(t, env = credentials, statuses = []) {
+async function setup(t, env = credentials, statuses = [], model) {
   const calls = [];
   const server = createBot(env, async (url, options) => {
     calls.push({ url, ...options, body: JSON.parse(options.body) });
+    if (model && url.endsWith('/ycloud/chat')) return Response.json(model(calls.at(-1).body));
     return new Response(null, { status: statuses.shift() ?? 200 });
   });
   server.listen(0, '127.0.0.1');
@@ -125,7 +126,7 @@ test('menu buttons give distinct replies and customers can reopen the menu', asy
   assert.equal((await send({ type: 'text', text: { body: 'Thanks 👋' } })).type, 'text');
 });
 
-import { defaults, validate } from './public/reply.js';
+import { aiMessage, defaults, validate } from './public/reply.js';
 import { conversations } from './bot.js';
 
 test('only an authenticated editor can publish changes, including new button names and answers', async (t) => {
@@ -220,4 +221,86 @@ test('AI errors fall back once and do not echo customer text', async () => {
   for (let n = 0; n < 2; n++)
     await handle(c, { ...message, text: { body: 'sensitive data' } }, (m) => replies.push(m.text.body));
   assert.deepEqual(replies, [c.fallback]);
+});
+
+test('signed WhatsApp greetings, keywords, menu, typed messages and taps all use Gemini', async (t) => {
+  const env = { ...credentials, YCLOUD_BRIDGE_TOKEN: 'test-bridge' };
+  const { post, calls } = await setup(t, env, [], ({ messages }) => ({
+    answer: 'AI replied to ' + messages.at(-1),
+    buttons: messages.length === 1 ? ['Build an app'] : [],
+  }));
+  const send = async (input, fields) => {
+    const before = calls.length;
+    const incoming = {
+      ...event,
+      whatsappInboundMessage: {
+        from: message.from,
+        to: message.to,
+        id: 'in-' + before,
+        ...(fields || { type: 'text', text: { body: input } }),
+      },
+    };
+    assert.equal(await post(incoming), 204);
+    assert.equal(await post(incoming), 204);
+    assert.equal(calls.length, before + 2);
+    const [chat, out] = calls.slice(-2);
+    assert.equal(chat.body.format, 'whatsapp');
+    assert.equal(chat.body.messages.at(-1), input);
+    assert.ok(chat.body.messages.length <= 13);
+    assert.equal(out.url, 'https://api.ycloud.com/v2/whatsapp/messages');
+    assert.equal(out.body.text?.body || out.body.interactive.body.text, 'AI replied to ' + input);
+    return out.body;
+  };
+  const first = await send('Hi');
+  const suggestion = first.interactive.action.buttons[0].reply;
+  await send('Build an app', { type: 'interactive', interactive: { button_reply: suggestion } });
+  assert.deepEqual(calls[2].body.messages, ['Hi', 'AI replied to Hi', 'Build an app']);
+  assert.match(calls[2].body.instruction, /just tapped/);
+  assert.equal((await send('price')).type, 'text');
+  assert.match(calls[4].body.instruction, /Relevant business topic: Get a quote/);
+  const menu = await send('menu');
+  const button = menu.interactive.action.buttons[1].reply;
+  await send('Get a quote', { type: 'interactive', interactive: { button_reply: { id: button.id } } });
+  await send('Schedule a call', {
+    type: 'button',
+    button: { payload: 'call', text: 'Schedule a call' },
+  });
+  await send('මට website එකක් හදාගන්න ඕන');
+  await send('How much for that?');
+  await send('Thanks!');
+});
+
+test('quick replies are unique, short, optional and limited to three', () => {
+  const data = {
+    answer: 'Tell me more.',
+    buttons: [
+      '',
+      'Book',
+      'book!',
+      null,
+      'Too long for a WhatsApp button',
+      'Our services',
+      'When',
+      'Extra',
+    ],
+  };
+  const result = aiMessage(defaults, {}, data);
+  assert.deepEqual(
+    result.interactive.action.buttons.map((b) => b.reply.title),
+    ['Book', 'Our services', 'When'],
+  );
+  assert.equal(result.interactive.action.buttons[1].reply.id, defaults.options[0].id);
+  assert.equal(aiMessage({ ...defaults, options: [] }, {}, data).type, 'text');
+  assert.equal(aiMessage(defaults, {}, { ...data, answer: 'a'.repeat(1025) }).type, 'text');
+});
+
+test('disabling AI avoids the pool even when connected', async () => {
+  const request = mock.fn();
+  const handle = conversations('test-bridge', request);
+  let result;
+  await handle({ ...defaults, ai: false }, message, (m) => {
+    result = m;
+  });
+  assert.equal(request.mock.callCount(), 0);
+  assert.equal(result.interactive.body.text, defaults.welcome);
 });

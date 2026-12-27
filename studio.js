@@ -211,7 +211,7 @@ export function createStudio(server, env, request, dial = (url, opts) => new Web
       )
         return json(400, { error: 'Invalid chat.' });
       const message = button ? { button: { payload: button, text: input } } : { text: { body: input } };
-      return json(200, await respond(c, message, history, token, request, 35000));
+      return json(200, await respond(c, message, history, token, request));
     }
     return json(404, {});
   }

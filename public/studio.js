@@ -71,12 +71,16 @@ function requireSignIn() {
   return false;
 }
 function status() {
-  $('env').textContent = state ? 'Studio unlocked' : 'Preview mode';
+  $('env').textContent = state
+    ? state.config.ai && state.gemini
+      ? 'WhatsApp AI on'
+      : 'WhatsApp AI off'
+    : 'Preview mode';
   $('login').querySelector('span').textContent = state ? 'Sign out' : 'Sign in';
   $('load').disabled = !state;
-  $('mode').textContent = state && state.gemini ? 'Gemini + rules' : 'Local preview';
+  $('mode').textContent = state?.gemini && c.ai ? 'Gemini chat' : 'Local preview';
   if (!$('voicebox').hidden) $('mode').textContent = 'Gemini Live';
-  $('presence').textContent = state?.gemini ? 'Gemini chat' : 'WhatsApp preview';
+  $('presence').textContent = state?.gemini && c.ai ? 'Gemini chat' : 'WhatsApp preview';
 }
 function restore(value) {
   const error = validate(value);
@@ -92,7 +96,7 @@ function refresh(change = false) {
     edited = true;
     $('draft').textContent = 'Draft saved on this device · Unpublished changes';
     try {
-      localStorage.setItem('omixelo.draft', JSON.stringify(c));
+      localStorage.setItem('omixelo.draft', JSON.stringify({ ...c, version: 2 }));
     } catch {
       $('draft').textContent = 'Changes in this tab only';
     }
@@ -134,7 +138,7 @@ function drawButtons(open = -1) {
       const fields = el('div', 'fields');
       for (const [key, label, max] of [
         ['title', 'Button label', 20],
-        ['answer', 'Reply message', 1400],
+        ['answer', 'Business facts and backup reply', 1400],
         ['keywords', 'Other keywords · comma separated', 240],
       ]) {
         const field = el(key === 'answer' ? 'textarea' : 'input', '');
@@ -198,9 +202,14 @@ function restart() {
   generation++;
   $('composer').querySelector('button').disabled = false;
   feed.replaceChildren();
-  history = ['Hi', c.welcome];
+  history = [];
   append(el('div', 'day', 'Today'));
-  append(bubble('Hi', true));
+  if (state?.gemini && c.ai) {
+    append(el('div', 'meta', 'Sample menu · Type a message or tap a button'));
+  } else {
+    history = ['Hi', c.welcome];
+    append(bubble('Hi', true));
+  }
   display(menu(c));
 }
 $('restart').onclick = restart;
@@ -216,13 +225,12 @@ async function send(input, button) {
   append(wait);
   try {
     const msg = button ? { button: { payload: button, text: input } } : { text: { body: input } };
-    const preview = { ...c, ai: true };
-    let { reply: result, ask } = decide(preview, msg, history);
+    let { reply: result, ask } = decide(c, msg, history);
     if (ask && !state) {
       append(el('div', 'meta', 'Sign in to try Gemini. Showing local rules.'));
     }
     if (ask && state) {
-      const data = await api('chat', { config: preview, input, button, history });
+      const data = await api('chat', { config: c, input, button, history });
       if (epoch !== generation) return;
       result = data.result;
       if (data.source !== 'gemini') append(el('div', 'meta', 'Gemini unavailable · Using local rules'));
@@ -308,7 +316,7 @@ $('signin').onsubmit = async (e) => {
     state = await api('login', {}, $('password').value.trim());
     $('dialog').close();
     if (!edited) restore(state.config);
-    else status();
+    else refresh();
     notify('Signed in. Test your draft before publishing.');
   } catch (e) {
     $('autherror').textContent = e.message;
@@ -320,7 +328,7 @@ $('publish').onclick = () => {
   if (validate(c)) return notify(validate(c));
   $('notice').textContent =
     'This updates replies on connected numbers. ' +
-    (c.ai ? 'Gemini will process new customer questions. ' : '') +
+    (c.ai ? 'Gemini will process customer text and button selections. ' : '') +
     (state.temporary
       ? 'Free Render storage resets on restart. Use “Copy for Render” and set BOT_CONFIG to keep these settings.'
       : '');
@@ -331,6 +339,7 @@ $('apply').onclick = async () => {
   $('confirm').close();
   try {
     state = await api('publish', { config: c });
+    status();
     edited = false;
     $('draft').textContent = state.temporary
       ? 'Published · Back up settings before a Render restart.'
@@ -349,7 +358,11 @@ function switchMode(voice) {
   $('chatbox').hidden = voice;
   $('voice').classList.toggle('selected', voice);
   $('chat').classList.toggle('selected', !voice);
-  $('mode').textContent = voice ? 'Gemini Live' : state?.gemini ? 'Gemini + rules' : 'Local preview';
+  $('mode').textContent = voice
+    ? 'Gemini Live'
+    : state?.gemini && c.ai
+      ? 'Gemini chat'
+      : 'Local preview';
 }
 for (const h of [14, 28, 42, 22, 50, 65, 43, 28, 44, 20, 12]) {
   const bar = el('i', '');
@@ -414,7 +427,9 @@ restore(defaults);
 try {
   const draft = JSON.parse(localStorage.getItem('omixelo.draft'));
   if (draft && !validate(draft)) {
-    restore(draft);
+    const { version, ...settings } = draft;
+    if (!version) settings.ai = defaults.ai;
+    restore(settings);
     edited = true;
     $('draft').textContent = 'Device draft loaded · Check before publishing';
   }
@@ -424,6 +439,6 @@ api('status')
     if (!data.config) return;
     state = data;
     if (!edited) restore(state.config);
-    else status();
+    else refresh();
   })
   .catch(() => {});
