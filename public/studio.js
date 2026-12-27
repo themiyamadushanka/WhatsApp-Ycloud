@@ -1,0 +1,429 @@
+import { defaults, menu, decide, validate } from './reply.js';
+import { startVoice } from './voice.js';
+
+const $ = (id) => document.getElementById(id);
+const icons = {
+  lock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+  dots: 'M5 12h.5m6.3 0h.5m6.3 0h.5',
+  list: 'M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5',
+  tune: 'M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6h4V4zM13 14v6h4v-6z',
+  upload: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+  mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1m-7 8v3',
+  chat: 'M21 11.5a9 9 0 0 1-13.1 8L3 21l1.4-5A9 9 0 1 1 21 11.5Z',
+  send: 'M3 3l18 9-18 9 3-9zM6 12h15',
+  check: 'M4 12l5 5L20 6',
+  restart: 'M4 5v6h6M4 11a8 8 0 1 1 2 7',
+  down: 'M6 9l6 6 6-6',
+  reply: 'M9 5 3 11l6 6v-4c6 0 9 1 12 6-1-8-5-10-12-10Z',
+};
+const icon = (name) =>
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+  (name === 'dots' ? 3.3 : 1.8) +
+  '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  icons[name] +
+  '"/></svg>';
+document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+function el(tag, cls, label = '') {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = label;
+  return node;
+}
+let c = structuredClone(defaults),
+  state,
+  edited = false,
+  timer,
+  generation = 0,
+  history = [],
+  call,
+  muted;
+function notify(s) {
+  clearTimeout(timer);
+  $('toast').textContent = s;
+  $('toast').hidden = false;
+  timer = setTimeout(() => ($('toast').hidden = true), 4500);
+}
+async function api(path, body = {}, password) {
+  const r = await fetch('/api/' + path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-studio': '1',
+      ...(password ? { Authorization: password } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const v = await r.json();
+  if (!r.ok) {
+    if (r.status === 401 && state) {
+      state = null;
+      status();
+    }
+    throw Error(v.error || 'Request failed. Please retry.');
+  }
+  return v;
+}
+function requireSignIn() {
+  if (state) return true;
+  $('autherror').textContent = '';
+  $('dialog').showModal();
+  $('password').focus();
+  return false;
+}
+function status() {
+  $('env').textContent = state ? 'Studio unlocked' : 'Preview mode';
+  $('login').querySelector('span').textContent = state ? 'Sign out' : 'Sign in';
+  $('load').disabled = !state;
+  $('mode').textContent = state && state.gemini ? 'Gemini + rules' : 'Local preview';
+  if (!$('voicebox').hidden) $('mode').textContent = 'Gemini Live';
+  $('presence').textContent = state?.gemini ? 'Gemini chat' : 'WhatsApp preview';
+}
+function restore(value) {
+  const error = validate(value);
+  if (error) return notify(error);
+  c = structuredClone(value);
+  for (const k of ['welcome', 'business', 'instructions', 'triggers', 'fallback']) $(k).value = c[k];
+  $('ai').checked = c.ai;
+  drawButtons();
+  refresh();
+}
+function refresh(change = false) {
+  if (change) {
+    edited = true;
+    $('draft').textContent = 'Draft saved on this device · Unpublished changes';
+    try {
+      localStorage.setItem('omixelo.draft', JSON.stringify(c));
+    } catch {
+      $('draft').textContent = 'Changes in this tab only';
+    }
+  }
+  $('count').textContent = c.welcome.length + ' / 1024';
+  $('amount').textContent = c.options.length + ' / 3';
+  $('name').textContent = c.business;
+  document.querySelector('.avatar').textContent = Array.from(c.business)[0]?.toUpperCase() || 'O';
+  status();
+  restart();
+}
+for (const k of ['welcome', 'business', 'instructions', 'triggers', 'fallback', 'ai']) {
+  $(k).oninput = () => {
+    c[k] = k === 'ai' ? $(k).checked : $(k).value;
+    refresh(true);
+  };
+}
+$('agent').onclick = () => panel(true);
+$('buttons').onclick = () => panel(false);
+function panel(settings) {
+  $('buttons').classList.toggle('selected', !settings);
+  $('agent').classList.toggle('selected', settings);
+  $('editor').hidden = settings;
+  $('settings').hidden = !settings;
+}
+function drawButtons(open = -1) {
+  $('options').replaceChildren();
+  c.options.forEach((opt, i) => {
+    const box = el('div', 'option' + (i === open ? ' open' : ''));
+    const btn = el('button', 'choice');
+    btn.innerHTML =
+      '<span class="count">' + (i + 1) + '</span><b></b><span class="spacer"></span>' + icon('down');
+    btn.setAttribute('aria-expanded', String(i === open));
+    const title = btn.querySelector('b');
+    title.textContent = opt.title || 'New button';
+    btn.onclick = () => drawButtons(i === open ? -1 : i);
+    box.append(btn);
+    if (i === open) {
+      const fields = el('div', 'fields');
+      for (const [key, label, max] of [
+        ['title', 'Button label', 20],
+        ['answer', 'Reply message', 1400],
+        ['keywords', 'Other keywords · comma separated', 240],
+      ]) {
+        const field = el(key === 'answer' ? 'textarea' : 'input', '');
+        field.id = 'option-' + key;
+        field.value = opt[key];
+        field.maxLength = max;
+        if (key === 'answer') field.rows = 4;
+        field.oninput = () => {
+          opt[key] = field.value;
+          if (key === 'title') title.textContent = opt.title || 'New button';
+          refresh(true);
+        };
+        const caption = el('label', '', label);
+        caption.htmlFor = field.id;
+        fields.append(caption, field);
+      }
+      const remove = el('button', '', 'Remove button');
+      remove.onclick = () => {
+        c.options.splice(i, 1);
+        drawButtons();
+        refresh(true);
+      };
+      fields.append(remove);
+      box.append(fields);
+    }
+    $('options').append(box);
+  });
+  $('add').hidden = c.options.length >= 3;
+}
+$('add').onclick = () => {
+  c.options.push({ id: crypto.randomUUID(), title: '', keywords: '', answer: '' });
+  drawButtons(c.options.length - 1);
+  refresh(true);
+  $('option-title').focus();
+};
+
+const feed = $('feed');
+function append(node) {
+  feed.append(node);
+  feed.scrollTop = feed.scrollHeight;
+}
+function bubble(s, mine = false) {
+  const b = el('div', 'bubble' + (mine ? ' me' : ''), s);
+  b.append(el('time', '', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+  return b;
+}
+function display(result) {
+  if (result.text) return append(bubble(result.text.body));
+  const group = el('div', 'menu');
+  group.append(bubble(result.interactive.body.text));
+  for (const { reply } of result.interactive.action.buttons) {
+    const btn = el('button', '');
+    btn.innerHTML = icon('reply');
+    btn.append(document.createTextNode(reply.title || 'New button'));
+    btn.onclick = () => send(reply.title, reply.id);
+    group.append(btn);
+  }
+  append(group);
+}
+function restart() {
+  generation++;
+  $('composer').querySelector('button').disabled = false;
+  feed.replaceChildren();
+  history = ['Hi', c.welcome];
+  append(el('div', 'day', 'Today'));
+  append(bubble('Hi', true));
+  display(menu(c));
+}
+$('restart').onclick = restart;
+async function send(input, button) {
+  const submit = $('composer').querySelector('button');
+  if (!input.trim() || submit.disabled) return;
+  if (validate(c)) return notify(validate(c));
+  const epoch = generation;
+  submit.disabled = true;
+  $('message').value = '';
+  append(bubble(input, true));
+  const wait = el('div', 'meta', 'Typing…');
+  append(wait);
+  try {
+    const msg = button ? { button: { payload: button, text: input } } : { text: { body: input } };
+    const preview = { ...c, ai: true };
+    let { reply: result, ask } = decide(preview, msg, history);
+    if (ask && !state) {
+      append(el('div', 'meta', 'Sign in to try Gemini. Showing local rules.'));
+    }
+    if (ask && state) {
+      const data = await api('chat', { config: preview, input, button, history });
+      if (epoch !== generation) return;
+      result = data.result;
+      if (data.source !== 'gemini') append(el('div', 'meta', 'Gemini unavailable · Using local rules'));
+    }
+    if (result) {
+      display(result);
+      history = [...history, input, result.text?.body || result.interactive.body.text].slice(-12);
+    } else append(el('div', 'meta', 'No repeat reply · Waiting for a team member'));
+  } catch (e) {
+    notify(e.message);
+  } finally {
+    wait.remove();
+    if (epoch === generation) submit.disabled = false;
+  }
+}
+$('composer').onsubmit = (e) => {
+  e.preventDefault();
+  send($('message').value);
+};
+$('more').onclick = () => ($('actions').hidden = !$('actions').hidden);
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#more')) $('actions').hidden = true;
+});
+$('backup').onclick = () => {
+  const link = el('a', '');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(c, null, 2)], { type: 'application/json' }));
+  link.download = 'agent-settings.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(c));
+    notify('Copied. Save as BOT_CONFIG in Render to survive redeploys.');
+  } catch {
+    notify('Clipboard unavailable. Export settings instead.');
+  }
+};
+$('import').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  try {
+    const data = JSON.parse(await $('file').files[0].text());
+    if (validate(data)) throw Error();
+    restore(data);
+    refresh(true);
+  } catch {
+    notify('Choose a valid settings file.');
+  }
+  $('file').value = '';
+};
+$('reset').onclick = () => {
+  if (confirm('Replace this draft with the example?')) {
+    restore(defaults);
+    refresh(true);
+  }
+};
+$('load').onclick = async () => {
+  try {
+    state = await api('status');
+    restore(state.config);
+    edited = false;
+    localStorage.removeItem('omixelo.draft');
+    $('draft').textContent = 'Published settings loaded';
+  } catch (e) {
+    notify(e.message);
+  }
+};
+$('login').onclick = async () => {
+  if (!state) return requireSignIn();
+  call?.close();
+  try {
+    await api('logout');
+    localStorage.removeItem('omixelo.draft');
+    location.reload();
+  } catch (e) {
+    notify(e.message);
+  }
+};
+$('cancel').onclick = () => $('dialog').close();
+$('signin').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    state = await api('login', {}, $('password').value.trim());
+    $('dialog').close();
+    if (!edited) restore(state.config);
+    else status();
+    notify('Signed in. Test your draft before publishing.');
+  } catch (e) {
+    $('autherror').textContent = e.message;
+  }
+  $('password').value = '';
+};
+$('publish').onclick = () => {
+  if (!requireSignIn()) return;
+  if (validate(c)) return notify(validate(c));
+  $('notice').textContent =
+    'This updates replies on connected numbers. ' +
+    (c.ai ? 'Gemini will process new customer questions. ' : '') +
+    (state.temporary
+      ? 'Free Render storage resets on restart. Use “Copy for Render” and set BOT_CONFIG to keep these settings.'
+      : '');
+  $('confirm').showModal();
+};
+$('back').onclick = () => $('confirm').close();
+$('apply').onclick = async () => {
+  $('confirm').close();
+  try {
+    state = await api('publish', { config: c });
+    edited = false;
+    $('draft').textContent = state.temporary
+      ? 'Published · Back up settings before a Render restart.'
+      : 'Published to WhatsApp';
+    notify('Changes published.');
+  } catch (e) {
+    notify(e.message);
+  }
+};
+
+$('voice').onclick = () => switchMode(true);
+$('chat').onclick = () => switchMode(false);
+function switchMode(voice) {
+  if (!voice) call?.close();
+  $('voicebox').hidden = !voice;
+  $('chatbox').hidden = voice;
+  $('voice').classList.toggle('selected', voice);
+  $('chat').classList.toggle('selected', !voice);
+  $('mode').textContent = voice ? 'Gemini Live' : state?.gemini ? 'Gemini + rules' : 'Local preview';
+}
+for (const h of [14, 28, 42, 22, 50, 65, 43, 28, 44, 20, 12]) {
+  const bar = el('i', '');
+  bar.style.height = h + 'px';
+  bar.style.animationDelay = -h / 45 + 's';
+  $('wave').append(bar);
+}
+const lines = $('transcript');
+$('mute').onclick = () => {
+  muted = !muted;
+  call.mute(muted);
+  $('mute').textContent = muted ? 'Unmute' : 'Mute';
+};
+$('call').onclick = async () => {
+  if (call) return call.close();
+  if (!requireSignIn()) return;
+  if (validate(c)) return notify(validate(c));
+  lines.replaceChildren();
+  $('call').disabled = true;
+  $('callstate').textContent = 'Connecting…';
+  $('callhint').textContent = 'Allow your microphone to start a Gemini Live test.';
+  function finish(reason) {
+    call = null;
+    $('voicebox').classList.remove('active');
+    $('callstate').textContent = reason;
+    $('callhint').textContent = 'Microphone off';
+    $('call').querySelector('span').textContent = 'Start voice test';
+    $('mute').hidden = true;
+  }
+  call = await startVoice(
+    async () => (await api('voice', { config: c })).ticket,
+    (e) => {
+      if (e.event === 'ready') {
+        $('callstate').textContent = 'Listening';
+        $('callhint').textContent = 'Ask a question. You can interrupt at any time.';
+      }
+      if (e.text) {
+        const key = e.id || e.source;
+        if (!lines.lastChild || lines.lastChild.key !== key) {
+          const p = el('p', '', e.source === 'user' ? 'You · ' : 'Agent · ');
+          p.key = key;
+          lines.append(p);
+        }
+        lines.lastChild.append(document.createTextNode(e.text));
+        lines.scrollTop = lines.scrollHeight;
+      }
+    },
+    finish,
+  );
+  $('call').disabled = false;
+  if (call) {
+    if ($('voicebox').hidden) return call.close();
+    muted = false;
+    $('mute').textContent = 'Mute';
+    $('mute').hidden = false;
+    $('voicebox').classList.add('active');
+    $('call').querySelector('span').textContent = 'End call';
+  }
+};
+window.addEventListener('pagehide', () => call?.close());
+restore(defaults);
+try {
+  const draft = JSON.parse(localStorage.getItem('omixelo.draft'));
+  if (draft && !validate(draft)) {
+    restore(draft);
+    edited = true;
+    $('draft').textContent = 'Device draft loaded · Check before publishing';
+  }
+} catch {}
+api('status')
+  .then((data) => {
+    if (!data.config) return;
+    state = data;
+    if (!edited) restore(state.config);
+    else status();
+  })
+  .catch(() => {});

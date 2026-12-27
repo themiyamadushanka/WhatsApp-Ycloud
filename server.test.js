@@ -5,8 +5,18 @@ import { test } from 'node:test';
 import { createBot } from './server.js';
 
 const credentials = { YCLOUD_API_KEY: 'test-key', YCLOUD_WEBHOOK_SECRET: 'test-secret' };
-const message = { id: 'msg-123', from: '+12025550123', to: '+12025550124', type: 'text', text: { body: 'Hi' } };
-const event = { id: 'evt-123', type: 'whatsapp.inbound_message.received', whatsappInboundMessage: message };
+const message = {
+  id: 'msg-123',
+  from: '+12025550123',
+  to: '+12025550124',
+  type: 'text',
+  text: { body: 'Hi' },
+};
+const event = {
+  id: 'evt-123',
+  type: 'whatsapp.inbound_message.received',
+  whatsappInboundMessage: message,
+};
 
 async function setup(t, env = credentials, statuses = []) {
   const calls = [];
@@ -23,18 +33,19 @@ async function setup(t, env = credentials, statuses = []) {
     const body = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
     const time = Math.floor(Date.now() / 1000) - age;
     const mac = createHmac('sha256', credentials.YCLOUD_WEBHOOK_SECRET)
-      .update(time + '.' + body).digest('hex');
+      .update(time + '.' + body)
+      .digest('hex');
     const response = await fetch(base + '/webhook', {
       method: 'POST',
       headers: { 'YCloud-Signature': 't=' + time + ',s=' + mac },
-      body: tamper ? body + ' ' : body
+      body: tamper ? body + ' ' : body,
     });
     return response.status;
   }
   return { post, calls, base };
 }
 
-test('signed inbound message replies once to its sender, including on redelivery', async t => {
+test('signed inbound message replies once to its sender, including on redelivery', async (t) => {
   const { post, calls } = await setup(t);
   assert.deepEqual(await Promise.all([post(event), post(event)]), [204, 204]);
   assert.equal(await post({ ...event, id: 'evt-retry' }), 204);
@@ -48,7 +59,7 @@ test('signed inbound message replies once to its sender, including on redelivery
   assert.equal(calls[0].body.interactive.type, 'button');
 });
 
-test('media from a customer with a WhatsApp user ID only', async t => {
+test('media from a customer with a WhatsApp user ID only', async (t) => {
   const { post, calls } = await setup(t);
   const media = { ...message, type: 'audio', from: undefined, fromUserId: 'US.123456789' };
   assert.equal(await post({ ...event, whatsappInboundMessage: media }), 204);
@@ -56,7 +67,7 @@ test('media from a customer with a WhatsApp user ID only', async t => {
   assert.equal(calls[0].body.to, undefined);
 });
 
-test('rejects tampering, expired signatures and invalid JSON', async t => {
+test('rejects tampering, expired signatures and invalid JSON', async (t) => {
   const { post, calls } = await setup(t);
   assert.equal(await post(event, 0, true), 401);
   assert.equal(await post(event, 600), 401);
@@ -64,7 +75,7 @@ test('rejects tampering, expired signatures and invalid JSON', async t => {
   assert.equal(calls.length, 0);
 });
 
-test('ignores delivery updates, system messages, reactions and other business numbers', async t => {
+test('ignores delivery updates, system messages, reactions and other business numbers', async (t) => {
   const { post, calls } = await setup(t, { ...credentials, WHATSAPP_NUMBER: message.to });
   assert.equal(await post({ ...event, type: 'whatsapp.message.updated' }), 204);
   for (const change of [{ type: 'system' }, { type: 'reaction' }, { to: '+12025550125' }]) {
@@ -73,21 +84,21 @@ test('ignores delivery updates, system messages, reactions and other business nu
   assert.equal(calls.length, 0);
 });
 
-test('failed submissions can retry', async t => {
+test('failed submissions can retry', async (t) => {
   const { post, calls } = await setup(t, credentials, [429, 200]);
   assert.equal(await post(event), 502);
   assert.equal(await post(event), 204);
   assert.equal(calls.length, 2);
 });
 
-test('no credentials means no sending', async t => {
+test('no credentials means no sending', async (t) => {
   const { post, calls, base } = await setup(t, {});
   assert.deepEqual(await (await fetch(base + '/health')).json(), { status: 'ok', configured: false });
   assert.equal(await post(event), 503);
   assert.equal(calls.length, 0);
 });
 
-test('menu buttons give distinct replies and customers can reopen the menu', async t => {
+test('menu buttons give distinct replies and customers can reopen the menu', async (t) => {
   const { post, calls } = await setup(t);
   async function send(content) {
     const msg = { from: message.from, to: message.to, id: 'm' + calls.length, ...content };
@@ -96,16 +107,117 @@ test('menu buttons give distinct replies and customers can reopen the menu', asy
   }
   const menu = await send({ type: 'text', text: { body: 'test' } });
   const buttons = menu.interactive.action.buttons;
-  assert.deepEqual(buttons.map(b => b.reply.title), ['Our services', 'Get a quote', 'Contact us']);
+  assert.deepEqual(
+    buttons.map((b) => b.reply.title),
+    ['Our services', 'Get a quote', 'Contact us'],
+  );
   const expected = [/software/, /Pricing/, /call/];
   for (const [i, button] of buttons.entries()) {
     assert.equal(button.type, 'reply');
     const result = await send({
-      type: 'interactive', interactive: { type: 'button_reply', button_reply: button.reply }
+      type: 'interactive',
+      interactive: { type: 'button_reply', button_reply: button.reply },
     });
     assert.equal(result.type, 'text');
     assert.match(result.text.body, expected[i]);
   }
   assert.deepEqual((await send({ type: 'text', text: { body: 'MENU' } })).interactive, menu.interactive);
   assert.equal((await send({ type: 'text', text: { body: 'Thanks 👋' } })).type, 'text');
+});
+
+import { defaults, validate } from './public/reply.js';
+import { conversations } from './bot.js';
+
+test('only an authenticated editor can publish changes, including new button names and answers', async (t) => {
+  const { base, post, calls } = await setup(t, { ...credentials, ADMIN_PASSWORD: 'example-only' });
+  const config = {
+    ...defaults,
+    welcome: 'Welcome!',
+    options: [{ id: 'pickup', title: 'Collect', keywords: 'pickup', answer: 'At our store' }],
+  };
+  const api = (path, cookie = '', password = '', value = config) =>
+    fetch(base + '/api/' + path, {
+      method: 'POST',
+      headers: { 'x-studio': '1', cookie, authorization: password },
+      body: JSON.stringify({ config: value }),
+    });
+  assert.equal((await api('publish')).status, 401);
+  assert.equal((await api('chat')).status, 401);
+  assert.equal((await api('voice')).status, 401);
+  assert.equal((await api('login', '', 'bad')).status, 401);
+  const login = await api('login', '', 'example-only');
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  assert.equal(
+    (await api('publish', cookie, '', { ...config, options: [...defaults.options, ...config.options] }))
+      .status,
+    400,
+  );
+  assert.equal((await api('publish', cookie)).status, 200);
+  assert.equal(await post(event), 204);
+  assert.equal(calls[0].body.interactive.body.text, 'Welcome!');
+  const button_reply = calls[0].body.interactive.action.buttons[0].reply;
+  assert.equal(button_reply.title, 'Collect');
+  await post({
+    ...event,
+    whatsappInboundMessage: {
+      ...message,
+      id: 'second',
+      type: 'interactive',
+      interactive: { button_reply },
+    },
+  });
+  assert.equal(calls[1].body.text.body, 'At our store');
+  await api('logout', cookie);
+  assert.equal((await api('publish', cookie)).status, 401);
+  assert.ok(validate({ ...config, options: [{ ...config.options[0], title: 'x'.repeat(21) }] }));
+});
+
+test('unknown messages only get one backup per sender and explicit menu reopens', async (t) => {
+  const { post, calls } = await setup(t);
+  async function send(id, body, from = message.from) {
+    assert.equal(
+      await post({ ...event, whatsappInboundMessage: { ...message, id, from, text: { body } } }),
+      204,
+    );
+  }
+  await send('1', 'Hi');
+  await send('2', 'Hello');
+  await send('3', 'Is it open?');
+  await send('4', '???');
+  await send('5', 'menu');
+  await send('6', '???', '+12025550188');
+  assert.deepEqual(
+    calls.map((c) => c.body.type),
+    ['interactive', 'text', 'interactive', 'text'],
+  );
+});
+
+test('chat sends only the matching customer history and the configured instruction to the pool', async () => {
+  const calls = [],
+    replies = [];
+  const handle = conversations('test-bridge', async (url, opts) => {
+    assert.equal(url, 'https://whresponse-gemini-tts.onrender.com/ycloud/chat');
+    assert.equal(opts.headers.Authorization, 'Bearer test-bridge');
+    calls.push(JSON.parse(opts.body));
+    return Response.json({ answer: 'Answer ' + calls.length });
+  });
+  const config = { ...defaults, ai: true, instructions: 'Use Sinhala.' };
+  const send = (text, from = 'one') =>
+    handle(config, { ...message, from, text: { body: text } }, (m) => replies.push(m.text.body));
+  await Promise.all([send('Where?'), send('And when?')]);
+  await send('Who?', 'two');
+  assert.match(calls[0].instruction, /Use Sinhala/);
+  assert.deepEqual(calls[1].messages, ['Where?', 'Answer 1', 'And when?']);
+  assert.deepEqual(calls[2].messages, ['Who?']);
+  assert.deepEqual(replies, ['Answer 1', 'Answer 2', 'Answer 3']);
+});
+
+test('AI errors fall back once and do not echo customer text', async () => {
+  const handle = conversations('test-bridge', async () => new Response(null, { status: 503 }));
+  const c = { ...defaults, ai: true };
+  const replies = [];
+  for (let n = 0; n < 2; n++)
+    await handle(c, { ...message, text: { body: 'sensitive data' } }, (m) => replies.push(m.text.body));
+  assert.deepEqual(replies, [c.fallback]);
 });

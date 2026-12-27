@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Omixelo · Agent studio</title>
+    <link rel="stylesheet" href="/studio.css" />
+    <script type="module" src="/studio.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <span class="logo"
+            ><svg
+              viewBox="0 0 36 36"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3.2"
+              stroke-linecap="round"
+            >
+              <path d="M6 16v5m6-11v15m6-20v25m6-18v14m6-12v6" /></svg></span
+          >Omixelo
+        </div>
+        <span class="divider"></span><span class="crumb">Agent studio</span> <span class="spacer"></span
+        ><span id="env">Preview mode</span
+        ><button class="outline" id="login"><i data-icon="lock"></i><span>Sign in</span></button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <h1>Reply builder</h1>
+          <p>Design your WhatsApp replies and try them in real time.</p>
+        </div>
+        <div class="actions">
+          <button id="more" title="Draft options" aria-label="Draft options" class="outline">
+            <i data-icon="dots"></i>
+          </button>
+          <div id="actions" hidden>
+            <button id="load">Load published settings</button>
+            <button id="backup">Export settings</button><button id="import">Import settings</button>
+            <button id="copy">Copy for Render</button><button id="reset">Restore example</button>
+            <input id="file" type="file" accept=".json" hidden />
+          </div>
+          <button class="primary" id="publish">
+            <i data-icon="upload"></i>Publish<span> changes</span>
+          </button>
+        </div>
+      </div>
+      <section class="grid">
+        <article class="card">
+          <div class="tabs">
+            <button class="selected" id="buttons"><i data-icon="list"></i>Message &amp; buttons</button
+            ><button id="agent"><i data-icon="tune"></i>Agent settings</button>
+          </div>
+          <div class="panel" id="editor">
+            <label for="welcome">Welcome message</label>
+            <div class="textarea">
+              <textarea
+                id="welcome"
+                rows="3"
+                maxlength="1024"
+                placeholder="What should a new customer see?"
+              ></textarea
+              ><small id="count"></small>
+            </div>
+            <div class="row">
+              <h2>Reply buttons</h2>
+              <small id="amount"></small>
+            </div>
+            <p class="hint">Choose a button to edit its label and response.</p>
+            <div id="options"></div>
+            <button class="add" id="add">＋ Add button</button>
+            <div class="triggers">
+              <label for="triggers">Greeting keywords</label><input id="triggers" maxlength="300" />
+              <p class="hint">Separate with commas. Customers can always type “menu”.</p>
+            </div>
+          </div>
+          <div class="panel" id="settings" hidden>
+            <label for="business">Business name</label><input id="business" maxlength="64" />
+            <label for="instructions">Agent instructions</label
+            ><textarea id="instructions" rows="6" maxlength="3500"></textarea>
+            <label class="toggle"
+              ><input type="checkbox" id="ai" /><span>Gemini for WhatsApp questions</span></label
+            >
+            <p class="hint">
+              Turn on and publish to send new customer questions and up to six recent exchanges to your
+              Gemini pool. Buttons and exact keywords still use your replies.
+            </p>
+            <label for="fallback">Backup reply</label
+            ><textarea id="fallback" rows="3" maxlength="1000"></textarea>
+            <p class="hint">Sent once when no rule matches and Gemini is off or unavailable.</p>
+          </div>
+          <div class="foot">
+            <i data-icon="check"></i
+            ><span id="draft">Changes stay in this browser until published.</span>
+          </div>
+        </article>
+        <article class="card preview">
+          <div class="previewhead">
+            <h2><span class="dot"></span>Test agent</h2>
+            <div class="switch">
+              <button id="chat" class="selected"><i data-icon="chat"></i>Chat</button
+              ><button id="voice"><i data-icon="mic"></i>Voice</button>
+            </div>
+          </div>
+          <section id="chatbox">
+            <div class="contact">
+              <div class="avatar">O</div>
+              <div><b id="name">Omixelo</b><span id="presence">WhatsApp preview</span></div>
+              <span class="spacer"></span
+              ><button id="restart" title="Restart chat" aria-label="Restart chat">
+                <i data-icon="restart"></i>
+              </button>
+            </div>
+            <div id="feed" aria-live="polite"></div>
+            <form id="composer">
+              <input
+                maxlength="1000"
+                aria-label="Test message"
+                id="message"
+                placeholder="Type a message…"
+                autocomplete="off"
+              /><button class="send" aria-label="Send"><i data-icon="send"></i></button>
+            </form>
+          </section>
+          <section id="voicebox" hidden>
+            <div class="orb"><div id="wave"></div></div>
+            <h2 id="callstate">Talk to your agent</h2>
+            <p id="callhint">
+              Speak Sinhala or English using your microphone. Test your instructions in a three-minute
+              browser call.
+            </p>
+            <div class="callbuttons">
+              <button id="mute" hidden class="outline">Mute</button
+              ><button class="primary" id="call">
+                <i data-icon="mic"></i><span>Start voice test</span>
+              </button>
+            </div>
+            <div id="transcript" aria-live="polite"></div>
+          </section>
+          <div class="previewnote">
+            <span id="mode">Local preview</span> · No WhatsApp messages are sent
+          </div>
+        </article>
+      </section>
+    </main>
+    <dialog id="dialog">
+      <form id="signin">
+        <h2>Sign in to Omixelo</h2>
+        <p>Unlock Gemini chat, voice tests and publishing.</p>
+        <label for="password">Studio password</label
+        ><input type="password" id="password" autocomplete="current-password" required />
+        <p id="autherror" role="alert"></p>
+        <div class="row">
+          <button class="outline" type="button" id="cancel">Cancel</button
+          ><button class="primary">Sign in</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm">
+      <h2>Publish to WhatsApp?</h2>
+      <p id="notice"></p>
+      <div class="row">
+        <button class="outline" id="back">Cancel</button
+        ><button class="primary" id="apply">Publish now</button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

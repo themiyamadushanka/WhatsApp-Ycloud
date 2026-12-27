@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { getReply } from './reply.js';
+import { conversations } from './bot.js';
+import { createStudio } from './studio.js';
 
 function validSignature(header, raw, secret) {
   const match = /^t=(\d+),\s*s=([a-f0-9]{64})$/i.exec(header);
@@ -9,11 +10,13 @@ function validSignature(header, raw, secret) {
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
 
   const expected = createHmac('sha256', secret)
-    .update(timestamp + '.').update(raw).digest();
+    .update(timestamp + '.')
+    .update(raw)
+    .digest();
   return timingSafeEqual(expected, Buffer.from(signature, 'hex'));
 }
 
-async function sendReply(message, apiKey, request) {
+async function sendReply(message, apiKey, request, reply) {
   const destination = message.from
     ? { to: message.from }
     : { recipient: message.fromUserId || message.fromParentUserId };
@@ -24,12 +27,12 @@ async function sendReply(message, apiKey, request) {
     body: JSON.stringify({
       from: message.to,
       ...destination,
-      ...await getReply(message),
+      ...reply,
       externalId: message.id,
       filterBlocked: true,
-      filterUnsubscribed: true
+      filterUnsubscribed: true,
     }),
-    signal: AbortSignal.timeout(4500)
+    signal: AbortSignal.timeout(4500),
   });
   await response.body?.cancel();
   if (!response.ok) {
@@ -38,18 +41,27 @@ async function sendReply(message, apiKey, request) {
   }
 }
 
-export function createBot(env = process.env, request = fetch) {
+export function createBot(env = process.env, request = fetch, dial) {
   const { YCLOUD_API_KEY: key, YCLOUD_WEBHOOK_SECRET: secret, WHATSAPP_NUMBER: number } = env;
   // Share pending sends across concurrent retries. Keep successful IDs for 24 hours.
   const recent = new Map();
 
-  return createServer(async (req, res) => {
-    const finish = status => res.writeHead(status).end();
-    if (req.method === 'GET' && ['/', '/health'].includes(req.url)) {
+  const handle = conversations(env.YCLOUD_BRIDGE_TOKEN, request);
+  const server = createServer(async (req, res) => {
+    const finish = (status) => res.writeHead(status).end();
+    if (req.method === 'GET' && req.url === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ status: 'ok', configured: Boolean(key && secret) }));
     }
-    if (req.method !== 'POST' || req.url !== '/webhook') return finish(404);
+    if (req.url !== '/webhook') {
+      try {
+        return await studio.serve(req, res);
+      } catch {
+        if (!res.headersSent) return finish(500);
+        return res.end();
+      }
+    }
+    if (req.method !== 'POST') return finish(405);
     if (!key || !secret) return finish(503);
 
     let event;
@@ -79,13 +91,15 @@ export function createBot(env = process.env, request = fetch) {
 
     const id = msg.id;
     if (!recent.has(id)) {
-      const send = sendReply(msg, key, request).then(() => {
-        setTimeout(() => recent.delete(id), 86400000).unref();
-      }).catch(error => {
-        recent.delete(id);
-        console.error('Reply failed:', error.name);
-        throw error;
-      });
+      const send = handle(studio.config(), msg, (reply) => sendReply(msg, key, request, reply))
+        .then(() => {
+          setTimeout(() => recent.delete(id), 86400000).unref();
+        })
+        .catch((error) => {
+          recent.delete(id);
+          console.error('Reply failed:', error.name);
+          throw error;
+        });
       recent.set(id, send);
     }
     try {
@@ -95,9 +109,13 @@ export function createBot(env = process.env, request = fetch) {
       return finish(502); // Let YCloud retry.
     }
   });
+  const studio = createStudio(server, env, request, dial);
+  return server;
 }
 
 if (import.meta.main) {
   const port = process.env.PORT || 3000;
-  createBot().listen(port, '0.0.0.0', () => console.log('Listening on port', port));
+  createBot({ BOT_FILE: '.bot.json', ...process.env }).listen(port, '0.0.0.0', () =>
+    console.log('Listening on port', port),
+  );
 }
