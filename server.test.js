@@ -304,3 +304,91 @@ test('disabling AI avoids the pool even when connected', async () => {
   assert.equal(request.mock.callCount(), 0);
   assert.equal(result.interactive.body.text, defaults.welcome);
 });
+
+test('502 while generating a WhatsApp response retries in plain text and delivers once', async (t) => {
+  const attempts = [];
+  const deliveries = [];
+  const handle = conversations('test-bridge', async (_, options) => {
+    attempts.push(JSON.parse(options.body));
+    if (attempts.length === 1) return new Response(null, { status: 502 });
+    return Response.json({ answer: 'ඔයාට ඕන මොන වගේ වෙබ් අඩවියක්ද?' });
+  });
+  await handle(defaults, { ...message, text: { body: 'මගේ කඩේට website එකක් හදාගන්න ඕන' } }, (m) =>
+    deliveries.push(m),
+  );
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0].format, 'whatsapp');
+  assert.equal(attempts[1].format, undefined);
+  assert.match(attempts[1].instruction, /plain text/);
+  assert.match(attempts[1].instruction, /Sinhala script/);
+  assert.deepEqual(attempts[0].messages, attempts[1].messages);
+  assert.deepEqual(deliveries, [{ type: 'text', text: { body: 'ඔයාට ඕන මොන වගේ වෙබ් අඩවියක්ද?' } }]);
+});
+
+test('captionless media uses AI without sharing private media data or repeating menus', async (t) => {
+  const env = { ...credentials, YCLOUD_BRIDGE_TOKEN: 'test-bridge' };
+  const { post, calls } = await setup(t, env, [], () => ({ answer: '😊', buttons: ['Buy now'] }));
+  for (const type of ['sticker', 'video', 'image', 'audio', 'document', 'unsupported']) {
+    const msg = {
+      id: type,
+      type,
+      from: message.from,
+      to: message.to,
+      [type]: { link: 'https://private.example', id: 'secret-file-id' },
+    };
+    const incoming = { ...event, whatsappInboundMessage: msg };
+    assert.deepEqual(await Promise.all([post(incoming), post(incoming)]), [204, 204]);
+    const [model, send] = calls.slice(-2);
+    assert.equal(model.body.messages.at(-1), '[Customer attachment: ' + type + ']');
+    assert.match(model.body.instruction, /cannot see or hear/);
+    assert.doesNotMatch(JSON.stringify(model.body), /private.example|secret-file-id/);
+    assert.equal(send.body.text.body, '😊');
+  }
+  assert.equal(calls.length, 12);
+});
+
+test('a pool outage during a sticker reaction never sends the technical backup', async () => {
+  const request = mock.fn(async () => new Response(null, { status: 502 }));
+  const replies = [];
+  await conversations('test-bridge', request)(
+    defaults,
+    { type: 'sticker', from: message.from, to: message.to },
+    (m) => replies.push(m.text.body),
+  );
+  assert.equal(request.mock.callCount(), 2);
+  assert.deepEqual(replies, ['😊']);
+});
+
+test('authentication and quota errors are not retried', async () => {
+  for (const status of [401, 403, 429]) {
+    const request = mock.fn(async () => new Response(null, { status }));
+    await conversations('test-bridge', request)(defaults, message, () => {});
+    assert.equal(request.mock.callCount(), 1);
+  }
+});
+
+test('signed-in preview can simulate a sticker without delivering customer messages', async (t) => {
+  const { base, calls } = await setup(
+    t,
+    { ...credentials, ADMIN_PASSWORD: 'sample', YCLOUD_BRIDGE_TOKEN: 'sample' },
+    [],
+    () => ({ answer: '😊' }),
+  );
+  const login = await fetch(base + '/api/login', {
+    method: 'POST',
+    headers: { 'x-studio': '1', authorization: 'sample' },
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const preview = (attachment) =>
+    fetch(base + '/api/chat', {
+      method: 'POST',
+      headers: { 'x-studio': '1', cookie },
+      body: JSON.stringify({ attachment, history: [], config: defaults }),
+    });
+  assert.equal((await preview('unknown')).status, 400);
+  const result = await (await preview('sticker')).json();
+  assert.equal(result.source, 'gemini');
+  assert.equal(result.result.text.body, '😊');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith('/ycloud/chat'));
+});

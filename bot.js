@@ -4,30 +4,42 @@ export const pool = 'https://whresponse-gemini-tts.onrender.com/ycloud';
 export async function respond(config, message, history, token, request, timeout = 65000) {
   const turn = decide(config, message, history);
   const { input, ask, reply } = turn;
-  let source = 'rules',
-    result = reply;
-  if (ask && token) {
+  if (!ask || !token) return { input, result: reply, source: 'rules' };
+
+  // Retry generation only. Both attempts share a deadline and a single WhatsApp delivery.
+  const signal = AbortSignal.timeout(timeout);
+  for (const plain of [false, true]) {
     try {
       const response = await request(pool + '/chat', {
         method: 'POST',
         redirect: 'error',
-        signal: AbortSignal.timeout(timeout),
+        signal,
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({
-          format: 'whatsapp',
-          instruction: promptFor(config, false, turn),
+          format: plain ? undefined : 'whatsapp',
+          instruction: promptFor(config, false, { ...turn, plain }),
           messages: [...history.slice(-12), input.slice(0, 4096)],
         }),
       });
-      if (!response.ok) throw Object.assign(new Error('Pool unavailable'), { status: response.status });
-      result = aiMessage(config, turn, await response.json());
-      source = 'gemini';
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw Object.assign(new Error('Pool unavailable'), { status: response.status });
+      }
+      const result = aiMessage(config, turn, await response.json());
+      if (plain) console.log('Gemini retry succeeded');
+      return { input, result, source: 'gemini' };
     } catch (error) {
-      source = 'backup';
-      console.warn('Chat unavailable, using local reply', error.status || error.name);
+      const retry =
+        !plain && !signal.aborted && (!error.status || error.status >= 500 || error.status === 408);
+      console.warn(
+        'Gemini chat',
+        error.status || error.name,
+        retry ? 'retrying in plain text' : 'using backup',
+      );
+      if (!retry) break;
     }
   }
-  return { input, result, source };
+  return { input, result: reply, source: 'backup' };
 }
 
 // Keep short, independent conversations for each customer on each business number.

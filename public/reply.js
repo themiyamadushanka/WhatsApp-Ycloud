@@ -83,6 +83,8 @@ export function menu(c) {
   };
 }
 
+export const attachmentTypes = ['sticker', 'image', 'video', 'audio', 'document', 'unsupported'];
+
 // Keep the customer's words intact, including when they match a configured keyword.
 // Local replies are for offline previews, disabled AI and outages only.
 export function decide(c, message, history = []) {
@@ -96,6 +98,8 @@ export function decide(c, message, history = []) {
     message.video?.caption ||
     message.document?.caption ||
     '';
+  // A captionless sticker or GIF is still a conversational turn. Never forward media URLs.
+  const media = !click && !raw.trim() && attachmentTypes.includes(message.type) ? message.type : null;
   const key = normalize(raw);
   const choice = c.options.find((b) =>
     click ? b.id === id : normalize(b.title) === key || matches(b.keywords, key),
@@ -106,12 +110,16 @@ export function decide(c, message, history = []) {
   const greeting = !click && matches(c.triggers, key);
   const seen = history.some((v, i) => i % 2 && v === c.fallback);
   let reply = seen ? null : text(c.fallback);
-  if (requestMenu || (!click && key === 'test') || (greeting && !history.length)) reply = menu(c);
+  if (media)
+    reply = text(media === 'sticker' ? '😊' : 'Could you tell me a little about this in a message?');
+  else if (requestMenu || (!click && key === 'test') || (greeting && !history.length)) reply = menu(c);
   else if (choice) reply = text(choice.answer);
   else if (greeting) reply = null;
   return {
-    input: input || '[attachment]',
-    ask: Boolean(c.ai && input),
+    input: input || (media ? '[Customer attachment: ' + media + ']' : '[attachment]'),
+    ask: Boolean(c.ai && (input || media)),
+    media,
+    sinhala: /[\u0D80-\u0DFF]/u.test(click || media ? history.at(-2) : input),
     reply,
     requestMenu,
     selected: Boolean(click),
@@ -125,7 +133,18 @@ export function promptFor(c, voice = false, turn = {}) {
     'Write a natural WhatsApp reply in the customer’s language and script. Mirror their tone, including casual Sinhala, Singlish, Tamil or English. Keep the conversation in their language even when they tap an English button.',
     'Answer what they mean in context, including one-word messages. Avoid repeating greetings, scripted closings, or questions they already answered. Ask at most one useful question when necessary. A simple thanks can get a short acknowledgement.',
     'Use the business notes as facts, not canned lines. Never require commands or tell customers to type menu. No invented prices, promises or availability. Avoid unrelated topics.',
-    'Only include buttons if tapping one makes the next step easier. Give 0–3 distinct natural replies from the CUSTOMER perspective, each at most 20 characters. Use [] for ordinary conversation. Do not put a list of buttons in the answer.',
+    turn.sinhala &&
+      'Use Sinhala script for this reply, including when mixed with English technical terms.',
+    turn.media &&
+      'You received only the attachment type. You cannot see or hear the contents. Never infer them. No error messages, menus or sales pitches.',
+    turn.media === 'sticker' &&
+      'This is a sticker reaction. Respond very briefly, for example with a single friendly emoji.',
+    turn.media &&
+      turn.media !== 'sticker' &&
+      'For a casual GIF or media reaction, acknowledge briefly. If details are needed, invite the customer to describe them in text.',
+    turn.plain
+      ? 'Return only the reply as plain text. No JSON or button suggestions.'
+      : 'Only include buttons if tapping one makes the next step easier. Give 0–3 distinct natural replies from the CUSTOMER perspective, each at most 20 characters. Use [] for ordinary conversation. Do not put a list of buttons in the answer.',
     turn.selected &&
       'The customer just tapped a quick reply. Continue from the last turn, addressing their choice directly without repeating the menu.',
     turn.topic && 'Relevant business topic: ' + turn.topic,
@@ -133,7 +152,9 @@ export function promptFor(c, voice = false, turn = {}) {
       'This is the opening greeting. Greet briefly and suggest useful starting options.',
     turn.requestMenu &&
       'They want to see available options. Introduce the configured topics in a short line. The app will attach the buttons.',
-    !c.options.length && 'Buttons are disabled. Return an empty buttons array.',
+    !turn.plain &&
+      (!c.options.length || turn.media) &&
+      'Buttons are disabled. Return an empty buttons array.',
     'Greeting style example: ' + c.welcome,
   ];
   return [
@@ -152,7 +173,7 @@ export function promptFor(c, voice = false, turn = {}) {
 export function aiMessage(c, turn, data) {
   if (typeof data?.answer !== 'string' || !data.answer.trim()) throw Error('Empty answer');
   const body = data.answer.trim().slice(0, 4000);
-  if (!c.options.length || body.length > 1024) return text(body);
+  if (turn.media || !c.options.length || body.length > 1024) return text(body);
   const buttons = [];
   const seen = new Set();
   for (const item of Array.isArray(data.buttons) ? data.buttons : []) {

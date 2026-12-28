@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import WebSocket, { WebSocketServer } from 'ws';
-import { defaults, validate, promptFor } from './public/reply.js';
+import { defaults, validate, promptFor, attachmentTypes } from './public/reply.js';
 import { pool, respond } from './bot.js';
 
 const files = new Map(
@@ -199,18 +199,22 @@ export function createStudio(server, env, request, dial = (url, opts) => new Web
       return json(200, { ticket });
     }
     if (req.url === '/api/chat') {
-      const { history, input, button } = data;
+      const { history, input = '', button, attachment } = data;
       if (
         !Array.isArray(history) ||
         history.length > 12 ||
         history.length % 2 ||
         !history.every((t) => typeof t === 'string' && t.trim() && t.length <= 4096) ||
         typeof input !== 'string' ||
-        !input.trim() ||
+        (attachment ? !attachmentTypes.includes(attachment) || !!input || !!button : !input.trim()) ||
         input.length > 4096
       )
         return json(400, { error: 'Invalid chat.' });
-      const message = button ? { button: { payload: button, text: input } } : { text: { body: input } };
+      const message = attachment
+        ? { type: attachment }
+        : button
+          ? { button: { payload: button, text: input } }
+          : { text: { body: input } };
       return json(200, await respond(c, message, history, token, request));
     }
     return json(404, {});
