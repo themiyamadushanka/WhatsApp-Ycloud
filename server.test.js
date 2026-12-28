@@ -411,3 +411,19 @@ test('only selection questions with multiple usable choices get automatic button
   assert.equal(aiMessage(defaults, {}, { ...data, buttons: ['Email', 'email'] }).type, 'text');
   assert.equal(aiMessage(defaults, {}, { answer: 'What is your name?', buttons: [] }).type, 'text');
 });
+
+test('Omixelo profile grounds chat and stays out of other business prompts', async () => {
+  const prompts = [];
+  const handle = conversations('test-bridge', async (_, opts) => {
+    prompts.push(JSON.parse(opts.body).instruction);
+    return Response.json({ answer: 'OK' });
+  });
+  for (const business of ['Omixelo', 'Another shop']) {
+    await handle({ ...defaults, business, options: [] }, message, () => {});
+  }
+  assert.match(prompts[0], /automatically update stock/);
+  assert.match(prompts[0], /omixelo.com\/project/);
+  assert.match(prompts[0], /Thuvishka Dasanayaka/);
+  assert.ok(prompts[0].length <= 12000);
+  assert.doesNotMatch(prompts[1], /Thuvishka|automatically update stock/);
+});

@@ -142,7 +142,7 @@ export function promptFor(c, voice = false, turn = {}) {
       'This is a sticker reaction. Respond very briefly, for example with a single friendly emoji.',
     turn.media &&
       turn.media !== 'sticker' &&
-      'For a casual GIF or media reaction, acknowledge briefly. If details are needed, invite the customer to describe them in text.',
+      'For casual media, a brief friendly acknowledgement is enough. Only request a text description when there is a specific unresolved question that needs it.',
     turn.plain
       ? 'Return only the reply as plain text. No JSON or button suggestions.'
       : 'Default to buttons: []. Use buttons ONLY when your reply asks the customer to choose between specific alternatives. End that question with ? and provide 2 or 3 short distinct answers as buttons in their language, each at most 20 characters. Example: Which contact method would you prefer? with Email and Phone. No buttons for greetings, general service information, thanks, or open questions like How can I help? or What is your name? Never add a question just to display buttons.',

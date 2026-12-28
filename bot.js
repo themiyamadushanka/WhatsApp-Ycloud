@@ -1,4 +1,25 @@
+import { readFileSync } from 'node:fs';
 import { decide, promptFor, aiMessage } from './public/reply.js';
+
+// Snapshot from themiyamadushanka/whatsapp-call-bot at aaad09b.
+const profile = readFileSync(new URL('./omixelo-company-profile.md', import.meta.url), 'utf8');
+
+function chatInstructions(config, turn) {
+  const base = promptFor(config, false, turn);
+  if (config.business.trim().toLowerCase() !== 'omixelo') return base;
+  const guidance = [
+    'Use the following Omixelo profile as reference facts. Published business edits take priority.',
+    'For service questions, give practical examples from the profile. For a shop, explain how an order can update stock and alert staff. Tailor examples to the customer. For follow-ups add detail instead of repeating a summary.',
+    'Share a relevant link only when useful. For casual remarks acknowledge naturally without pivoting to a sales pitch. Keep answers short.',
+  ].join(' ');
+  // Respect the pool limit even for a large custom draft. Include only complete lines.
+  let instruction = base;
+  for (const line of [guidance, ...profile.split('\n')]) {
+    if (instruction.length + line.length + 1 > 12000) break;
+    instruction += '\n' + line;
+  }
+  return instruction;
+}
 
 export const pool = 'https://whresponse-gemini-tts.onrender.com/ycloud';
 export async function respond(config, message, history, token, request, timeout = 65000) {
@@ -17,7 +38,7 @@ export async function respond(config, message, history, token, request, timeout 
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({
           format: plain ? undefined : 'whatsapp',
-          instruction: promptFor(config, false, { ...turn, plain }),
+          instruction: chatInstructions(config, { ...turn, plain }),
           messages: [...history.slice(-12), input.slice(0, 4096)],
         }),
       });
