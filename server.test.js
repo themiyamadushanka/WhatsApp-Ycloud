@@ -360,7 +360,7 @@ test('a pool outage during a sticker reaction never sends the technical backup',
     (m) => replies.push(m.text.body),
   );
   assert.equal(request.mock.callCount(), 2);
-  assert.deepEqual(replies, ['😊']);
+  assert.deepEqual(replies, ['Thank you.']);
 });
 
 test('authentication and quota errors are not retried', async () => {
@@ -426,4 +426,23 @@ test('Omixelo profile grounds chat and stays out of other business prompts', asy
   assert.match(prompts[0], /Thuvishka Dasanayaka/);
   assert.ok(prompts[0].length <= 12000);
   assert.doesNotMatch(prompts[1], /Thuvishka|automatically update stock/);
+});
+
+test('company support rejects familiar address and laughter before delivery', async () => {
+  const delivered = [];
+  const prompts = [];
+  const handle = conversations('test-bridge', async (_, opts) => {
+    prompts.push(JSON.parse(opts.body).instruction);
+    return Response.json({ answer: prompts.length === 1 ? 'Sorry machan!' : 'Hehe 😂' });
+  });
+  await handle(defaults, { ...message, text: { body: 'Mcn? Exceeding Ur limits' } }, (m) =>
+    delivered.push(m.text.body),
+  );
+  assert.equal(prompts.length, 2);
+  for (const prompt of prompts) {
+    assert.match(prompt, /Stay within the company profile/);
+    assert.match(prompt, /apologize sincerely/);
+  }
+  assert.equal(delivered.length, 1);
+  assert.doesNotMatch(delivered[0], /machan|hehe|😂/i);
 });

@@ -10,7 +10,7 @@ function chatInstructions(config, turn) {
   const guidance = [
     'Use the following Omixelo profile as reference facts. Published business edits take priority.',
     'For service questions, give practical examples from the profile. For a shop, explain how an order can update stock and alert staff. Tailor examples to the customer. For follow-ups add detail instead of repeating a summary.',
-    'Share a relevant link only when useful. For casual remarks acknowledge naturally without pivoting to a sales pitch. Keep answers short.',
+    'Share a relevant link only when useful. Keep answers short.',
   ].join(' ');
   // Respect the pool limit even for a large custom draft. Include only complete lines.
   let instruction = base;
@@ -22,6 +22,10 @@ function chatInstructions(config, turn) {
 }
 
 export const pool = 'https://whresponse-gemini-tts.onrender.com/ycloud';
+// Catch familiar address and laughter even if earlier chat history contains them.
+const informal =
+  /\b(?:machan+g?|machang|machn|mchn|mcn|bro+|buddy|dude|lol|lmao|(?:ha){2,}|(?:he){2,}|athal)\b|මචං|මචන්|ආතල්|[😂🤣😆😜🤪]/iu;
+
 export async function respond(config, message, history, token, request, timeout = 65000) {
   const turn = decide(config, message, history);
   const { input, ask, reply } = turn;
@@ -46,7 +50,18 @@ export async function respond(config, message, history, token, request, timeout 
         await response.body?.cancel();
         throw Object.assign(new Error('Pool unavailable'), { status: response.status });
       }
-      const result = aiMessage(config, turn, await response.json());
+      const data = await response.json();
+      if (
+        informal.test(data?.answer) ||
+        (Array.isArray(data?.buttons) && data.buttons.some((b) => informal.test(b)))
+      ) {
+        if (!plain) continue;
+        const body = turn.sinhala
+          ? 'සමාවන්න. මට සහාය විය හැක්කේ අපගේ සමාගම හා සේවාවන් පිළිබඳ විමසීම් සඳහායි.'
+          : 'I’m sorry. I can assist with questions about our company and its services.';
+        return { input, result: { type: 'text', text: { body } }, source: 'backup' };
+      }
+      const result = aiMessage(config, turn, data);
       if (plain) console.log('Gemini retry succeeded');
       return { input, result, source: 'gemini' };
     } catch (error) {

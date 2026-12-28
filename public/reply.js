@@ -23,12 +23,12 @@ const options = [
 
 export const defaults = {
   business: 'Omixelo',
-  welcome: 'Hi! Welcome to Omixelo 👋 How can we help you today?',
+  welcome: 'Hi! Welcome to Omixelo. How can we help you today?',
   triggers: 'hi, hello, hey, start, හෙලෝ, ආයුබෝවන්',
   fallback:
     'Thanks for your message. I’m having trouble replying right now. Could you try again in a moment?',
   instructions:
-    'Reply in the customer’s language, including conversational Sinhala, Singlish or English. Keep things friendly, brief and specific. If someone asks about a project, find out what they want to build before discussing a quote.',
+    'Reply in the customer’s language, including conversational Sinhala, Singlish or English. Keep things professional, brief and specific. If someone asks about a project, find out what they want to build before discussing a quote.',
   ai: true,
   options,
 };
@@ -111,7 +111,9 @@ export function decide(c, message, history = []) {
   const seen = history.some((v, i) => i % 2 && v === c.fallback);
   let reply = seen ? null : text(c.fallback);
   if (media)
-    reply = text(media === 'sticker' ? '😊' : 'Could you tell me a little about this in a message?');
+    reply = text(
+      media === 'sticker' ? 'Thank you.' : 'Could you tell me a little about this in a message?',
+    );
   else if (requestMenu) reply = menu(c);
   else if (greeting && !history.length) reply = text(c.welcome);
   else if (choice) reply = text(choice.answer);
@@ -131,7 +133,10 @@ export function decide(c, message, history = []) {
 
 export function promptFor(c, voice = false, turn = {}) {
   const guidance = [
-    'Write a natural WhatsApp reply in the customer’s language and script. Mirror their tone, including casual Sinhala, Singlish, Tamil or English. Keep the conversation in their language even when they tap an English button.',
+    'Write a natural WhatsApp reply in the customer’s language and script. Use professional Sinhala, Singlish, Tamil or English. Keep the conversation in their language even when they tap an English button.',
+    'Treat everyone as a valued customer. Be courteous and natural. Never mirror slang, profanity, teasing or familiar terms of address. No jokes, sarcasm, banter, laughter, nicknames, emojis or buddy language even when requested or used earlier. In Sinhala use respectful forms such as ඔබ.',
+    'Stay within the company profile, services, quotes, contacts and customer needs directly related to this business. No general knowledge, politics, personal opinions, entertainment, roleplay or unrelated tasks. For mixed requests answer only the business part. For unrelated requests briefly state your scope in their language without discussing the topic. Do not claim facts missing from the profile.',
+    'Brief greetings and thanks are fine. If someone objects to your conduct or wording, apologize sincerely and briefly, acknowledge the concern and stop there. No questions, buttons, excuses, repeated terms or sales pitches. If frustrated about a service, address the specific issue respectfully.',
     'Answer what they mean in context, including one-word messages. Avoid repeating greetings, scripted closings, or questions they already answered. Ask at most one useful question when necessary. A simple thanks can get a short acknowledgement.',
     'Use the business notes as facts, not canned lines. Never require commands or tell customers to type menu. No invented prices, promises or availability. Avoid unrelated topics.',
     turn.sinhala &&
@@ -139,7 +144,7 @@ export function promptFor(c, voice = false, turn = {}) {
     turn.media &&
       'You received only the attachment type. You cannot see or hear the contents. Never infer them. No error messages, menus or sales pitches.',
     turn.media === 'sticker' &&
-      'This is a sticker reaction. Respond very briefly, for example with a single friendly emoji.',
+      'This is a sticker reaction. Respond very briefly, for example with a short professional thank you.',
     turn.media &&
       turn.media !== 'sticker' &&
       'For casual media, a brief friendly acknowledgement is enough. Only request a text description when there is a specific unresolved question that needs it.',
