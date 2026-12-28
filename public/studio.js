@@ -207,8 +207,8 @@ function restart() {
   if (state?.gemini && c.ai) {
     append(el('div', 'meta', 'Sample menu · Type a message or tap a button'));
   } else {
-    history = ['Hi', c.welcome];
-    append(bubble('Hi', true));
+    history = ['menu', c.welcome];
+    append(bubble('menu', true));
   }
   display(menu(c));
 }

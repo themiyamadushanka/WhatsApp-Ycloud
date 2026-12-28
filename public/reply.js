@@ -112,7 +112,8 @@ export function decide(c, message, history = []) {
   let reply = seen ? null : text(c.fallback);
   if (media)
     reply = text(media === 'sticker' ? '😊' : 'Could you tell me a little about this in a message?');
-  else if (requestMenu || (!click && key === 'test') || (greeting && !history.length)) reply = menu(c);
+  else if (requestMenu) reply = menu(c);
+  else if (greeting && !history.length) reply = text(c.welcome);
   else if (choice) reply = text(choice.answer);
   else if (greeting) reply = null;
   return {
@@ -124,7 +125,7 @@ export function decide(c, message, history = []) {
     requestMenu,
     selected: Boolean(click),
     topic: choice?.title,
-    firstGreeting: greeting && !history.length,
+    greeting,
   };
 }
 
@@ -144,12 +145,11 @@ export function promptFor(c, voice = false, turn = {}) {
       'For a casual GIF or media reaction, acknowledge briefly. If details are needed, invite the customer to describe them in text.',
     turn.plain
       ? 'Return only the reply as plain text. No JSON or button suggestions.'
-      : 'Only include buttons if tapping one makes the next step easier. Give 0–3 distinct natural replies from the CUSTOMER perspective, each at most 20 characters. Use [] for ordinary conversation. Do not put a list of buttons in the answer.',
+      : 'Default to buttons: []. Use buttons ONLY when your reply asks the customer to choose between specific alternatives. End that question with ? and provide 2 or 3 short distinct answers as buttons in their language, each at most 20 characters. Example: Which contact method would you prefer? with Email and Phone. No buttons for greetings, general service information, thanks, or open questions like How can I help? or What is your name? Never add a question just to display buttons.',
     turn.selected &&
       'The customer just tapped a quick reply. Continue from the last turn, addressing their choice directly without repeating the menu.',
     turn.topic && 'Relevant business topic: ' + turn.topic,
-    turn.firstGreeting &&
-      'This is the opening greeting. Greet briefly and suggest useful starting options.',
+    turn.greeting && 'Respond briefly to the greeting. No choices or buttons.',
     turn.requestMenu &&
       'They want to see available options. Introduce the configured topics in a short line. The app will attach the buttons.',
     !turn.plain &&
@@ -174,6 +174,8 @@ export function aiMessage(c, turn, data) {
   if (typeof data?.answer !== 'string' || !data.answer.trim()) throw Error('Empty answer');
   const body = data.answer.trim().slice(0, 4000);
   if (turn.media || !c.options.length || body.length > 1024) return text(body);
+  if (turn.requestMenu) return menu({ ...c, welcome: body });
+  if (turn.greeting || !/[?？؟]/u.test(body)) return text(body);
   const buttons = [];
   const seen = new Set();
   for (const item of Array.isArray(data.buttons) ? data.buttons : []) {
@@ -186,6 +188,5 @@ export function aiMessage(c, turn, data) {
     seen.add(key);
     if (buttons.length === 3) break;
   }
-  if (turn.requestMenu || (turn.firstGreeting && !buttons.length)) return menu({ ...c, welcome: body });
-  return buttons.length ? menu({ ...c, welcome: body, options: buttons }) : text(body);
+  return buttons.length >= 2 ? menu({ ...c, welcome: body, options: buttons }) : text(body);
 }

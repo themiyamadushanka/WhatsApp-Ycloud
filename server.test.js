@@ -56,8 +56,7 @@ test('signed inbound message replies once to its sender, including on redelivery
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].body.from, message.to);
   assert.equal(calls[0].body.to, message.from);
-  assert.equal(calls[0].body.type, 'interactive');
-  assert.equal(calls[0].body.interactive.type, 'button');
+  assert.equal(calls[0].body.text.body, defaults.welcome);
 });
 
 test('media from a customer with a WhatsApp user ID only', async (t) => {
@@ -106,7 +105,7 @@ test('menu buttons give distinct replies and customers can reopen the menu', asy
     assert.equal(await post({ ...event, id: 'evt-' + msg.id, whatsappInboundMessage: msg }), 204);
     return calls.at(-1).body;
   }
-  const menu = await send({ type: 'text', text: { body: 'test' } });
+  const menu = await send({ type: 'text', text: { body: 'menu' } });
   const buttons = menu.interactive.action.buttons;
   assert.deepEqual(
     buttons.map((b) => b.reply.title),
@@ -155,7 +154,7 @@ test('only an authenticated editor can publish changes, including new button nam
     400,
   );
   assert.equal((await api('publish', cookie)).status, 200);
-  assert.equal(await post(event), 204);
+  await post({ ...event, whatsappInboundMessage: { ...message, text: { body: 'menu' } } });
   assert.equal(calls[0].body.interactive.body.text, 'Welcome!');
   const button_reply = calls[0].body.interactive.action.buttons[0].reply;
   assert.equal(button_reply.title, 'Collect');
@@ -190,7 +189,7 @@ test('unknown messages only get one backup per sender and explicit menu reopens'
   await send('6', '???', '+12025550188');
   assert.deepEqual(
     calls.map((c) => c.body.type),
-    ['interactive', 'text', 'interactive', 'text'],
+    ['text', 'text', 'interactive', 'text'],
   );
 });
 
@@ -227,7 +226,7 @@ test('signed WhatsApp greetings, keywords, menu, typed messages and taps all use
   const env = { ...credentials, YCLOUD_BRIDGE_TOKEN: 'test-bridge' };
   const { post, calls } = await setup(t, env, [], ({ messages }) => ({
     answer: 'AI replied to ' + messages.at(-1),
-    buttons: messages.length === 1 ? ['Build an app'] : [],
+    buttons: messages.length === 3 ? ['Build an app', 'Build a site'] : [],
   }));
   const send = async (input, fields) => {
     const before = calls.length;
@@ -251,13 +250,18 @@ test('signed WhatsApp greetings, keywords, menu, typed messages and taps all use
     assert.equal(out.body.text?.body || out.body.interactive.body.text, 'AI replied to ' + input);
     return out.body;
   };
-  const first = await send('Hi');
+  assert.equal((await send('Hi')).type, 'text');
+  const first = await send('Which project?');
   const suggestion = first.interactive.action.buttons[0].reply;
   await send('Build an app', { type: 'interactive', interactive: { button_reply: suggestion } });
-  assert.deepEqual(calls[2].body.messages, ['Hi', 'AI replied to Hi', 'Build an app']);
-  assert.match(calls[2].body.instruction, /just tapped/);
+  assert.deepEqual(calls[4].body.messages.slice(-3), [
+    'Which project?',
+    'AI replied to Which project?',
+    'Build an app',
+  ]);
+  assert.match(calls[4].body.instruction, /just tapped/);
   assert.equal((await send('price')).type, 'text');
-  assert.match(calls[4].body.instruction, /Relevant business topic: Get a quote/);
+  assert.match(calls[6].body.instruction, /Relevant business topic: Get a quote/);
   const menu = await send('menu');
   const button = menu.interactive.action.buttons[1].reply;
   await send('Get a quote', { type: 'interactive', interactive: { button_reply: { id: button.id } } });
@@ -272,7 +276,7 @@ test('signed WhatsApp greetings, keywords, menu, typed messages and taps all use
 
 test('quick replies are unique, short, optional and limited to three', () => {
   const data = {
-    answer: 'Tell me more.',
+    answer: 'Which option would you like?',
     buttons: [
       '',
       'Book',
@@ -302,7 +306,7 @@ test('disabling AI avoids the pool even when connected', async () => {
     result = m;
   });
   assert.equal(request.mock.callCount(), 0);
-  assert.equal(result.interactive.body.text, defaults.welcome);
+  assert.equal(result.text.body, defaults.welcome);
 });
 
 test('502 while generating a WhatsApp response retries in plain text and delivers once', async (t) => {
@@ -391,4 +395,19 @@ test('signed-in preview can simulate a sticker without delivering customer messa
   assert.equal(result.result.text.body, '😊');
   assert.equal(calls.length, 1);
   assert.ok(calls[0].url.endsWith('/ycloud/chat'));
+});
+
+test('only selection questions with multiple usable choices get automatic buttons', () => {
+  const data = { answer: 'Email or phone?', buttons: ['Email', 'Phone'] };
+  assert.equal(aiMessage(defaults, {}, data).type, 'interactive');
+  assert.equal(
+    aiMessage(defaults, { greeting: true }, { ...data, answer: 'Hi! How can I help?' }).type,
+    'text',
+  );
+  assert.equal(
+    aiMessage(defaults, {}, { ...data, answer: 'We offer software and AI services.' }).type,
+    'text',
+  );
+  assert.equal(aiMessage(defaults, {}, { ...data, buttons: ['Email', 'email'] }).type, 'text');
+  assert.equal(aiMessage(defaults, {}, { answer: 'What is your name?', buttons: [] }).type, 'text');
 });
