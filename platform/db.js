@@ -61,7 +61,10 @@ export async function database(url, path) {
   }
   const { Pool } = await import('pg');
   const pool = new Pool({ connectionString: url, max: 6, connectionTimeoutMillis: 8000 });
-  await pool.query(schema);
+  pool.on('error', (error) => console.error('Idle database connection lost', error.code));
+  // Hosted deployments can install schema.sql separately under a migration role.
+  if (process.env.DESK_SCHEMA_READY === '1') await pool.query('SELECT 1 FROM desk.member LIMIT 1');
+  else await pool.query(schema);
   return {
     ...queries(pool),
     close: () => pool.end(),

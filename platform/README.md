@@ -25,6 +25,7 @@ Set these private environment variables for staging.
 | Variable | Purpose |
 |---|---|
 | DESK_DATABASE_URL | Dedicated PostgreSQL connection with TLS and permission to create the private desk schema. A Supabase server connection is compatible. Keep this schema out of public APIs. |
+| DESK_SCHEMA_READY | Set to 1 after separately applying platform/schema.sql. The runtime role then needs schema usage, table CRUD and sequence usage only. |
 | DESK_KEY | Stable 32-byte random key encoded in base64, e.g. generated with `openssl rand -base64 32`. Use the same secret on all instances. |
 | DESK_ADMIN, DESK_PASSWORD | First platform login only. Use a random password with at least 12 characters. These are unnecessary after the first admin exists. |
 | YCLOUD_BRIDGE_TOKEN | Existing shared credential for the WhResponse chat bridge. Google keys stay on the Gemini service. Without the bridge AI activation is disabled. |
