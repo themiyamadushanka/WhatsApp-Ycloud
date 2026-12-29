@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { conversations } from './bot.js';
 import { createStudio } from './studio.js';
 
-function validSignature(header, raw, secret) {
+export function validSignature(header, raw, secret) {
   const match = /^t=(\d+),\s*s=([a-f0-9]{64})$/i.exec(header);
   if (!match) return false;
   const [, timestamp, signature] = match;

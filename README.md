@@ -1,5 +1,7 @@
 # Omixelo WhatsApp studio
 
+**Multi-business branch** · Run `npm ci` then `npm run desk` for the new local platform. See [Customer desk setup](platform/README.md) for staging, account setup and limitations. The instructions below describe the original Studio.
+
 Open the service root to design a welcome message and zero to three quick replies. Visitors can try the example locally without contacting WhatsApp or Gemini. Click a button row to change its name, answer or keywords. Type **menu** to reopen the choices.
 
 ## Test and publish

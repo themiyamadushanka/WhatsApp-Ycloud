@@ -8,9 +8,14 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "platform": "node --env-file-if-exists=.env platform/app.js",
+    "worker": "node --env-file-if-exists=.env platform/app.js --worker",
+    "desk": "node platform/local.js && node --env-file=.env.desk-local platform/app.js"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "pg": "^8.23.1",
     "ws": "^8.23.4"
   }
 }
