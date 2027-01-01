@@ -230,7 +230,7 @@ export function createStudio(
           : { text: { body: input } };
       if (data.sales && token && c.ai && !attachment) {
         // Previews never enter live conversation storage or send email.
-        const out = await sales.preview(c, message, data.lead, history);
+        const out = await sales.preview(c, message, data.lead ?? undefined, history);
         return json(200, out);
       }
       return json(200, await respond(c, message, history, token, request));

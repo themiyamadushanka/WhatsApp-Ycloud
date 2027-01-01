@@ -182,3 +182,18 @@ test('ambiguous email delivery is flagged and a rejected WhatsApp retry reuses i
   assert.equal(calls, 1);
   assert.equal((await store.admin({})).rows[0].alerts[0].status, 'Check delivery');
 });
+
+test('project interest is recognized in Sinhala, Singlish and direct English requests', async () => {
+  for (const [s, lang] of [
+    ['මට වෙබ් අඩවියක් ඕනේ', 'si'],
+    ['Mata website ekak one', 'singlish'],
+    ['Can you build me an online store?', 'en'],
+  ]) {
+    const out = await ask(s, { action: 'discover' });
+    assert.equal(out.alert, 'Project interest');
+    assert.equal(out.lead.lang, lang);
+    assert.equal(out.lead.paused, undefined);
+    assert.equal(out.lead.asking, 'scope');
+  }
+  assert.equal((await ask('මට වෙබ් අඩවියක් ඕනේ නැහැ', { action: 'chat' })).alert, undefined);
+});
