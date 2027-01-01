@@ -22,6 +22,7 @@ async function setup(t, env = credentials, statuses = [], model) {
   const calls = [];
   const server = createBot(env, async (url, options) => {
     calls.push({ url, ...options, body: JSON.parse(options.body) });
+    if (url.endsWith('/assistant/contact')) return Response.json({ sent: true });
     if (model && url.endsWith('/ycloud/chat')) return Response.json(model(calls.at(-1).body));
     return new Response(null, { status: statuses.shift() ?? 200 });
   });
@@ -471,4 +472,31 @@ test('only the original Omixelo number routes signed messages to sales', async (
       .status,
     401,
   );
+});
+
+test('owner sign-in uses only the fixed company inbox, throttles requests and consumes each link once', async (t) => {
+  const { base, calls } = await setup(t, {
+    ...credentials,
+    ADMIN_PASSWORD: 'sample',
+    RENDER_SERVICE_ID: 'srv-dcohcbss728c7394tst0',
+  });
+  const page = await (await fetch(base)).text();
+  assert.doesNotMatch(page, /type="password"/);
+  const post = (path, key = '') =>
+    fetch(base + '/api/' + path, {
+      method: 'POST',
+      headers: { 'x-studio': '1', authorization: key },
+      body: JSON.stringify({ email: 'outside@example.com' }),
+    });
+  assert.equal((await post('redeem', 'bad')).status, 401);
+  assert.equal((await post('access')).status, 200);
+  assert.equal((await post('access')).status, 429);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://omixelo.com/api/assistant/contact');
+  assert.equal(calls[0].body.email, 'whatsapp-chat@omixelo.com');
+  const code = calls[0].body.message.split('#access=')[1];
+  const r = await post('redeem', code);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('set-cookie'), /HttpOnly/);
+  assert.equal((await post('redeem', code)).status, 401);
 });

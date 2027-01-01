@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual, randomBytes } from 'node:crypto';
+import { createHash, timingSafeEqual, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import WebSocket, { WebSocketServer } from 'ws';
 import { defaults, validate, promptFor, attachmentTypes } from './public/reply.js';
@@ -34,6 +34,8 @@ export function createStudio(
     ? digest(env.ADMIN_PASSWORD)
     : Buffer.from(env.STUDIO_PASSWORD_SHA256 || '', 'hex');
   const token = env.YCLOUD_BRIDGE_TOKEN;
+  const links = new Map();
+  let nextMail = 0;
   const sessions = new Map(),
     tickets = new Map(),
     attempts = new Map();
@@ -148,11 +150,49 @@ export function createStudio(
         gemini: Boolean(token),
         temporary: !!env.RENDER && !env.BOT_FILE?.startsWith('/var/data/'),
       });
-    if (req.url === '/api/login') {
+    // Owner links never use a client-supplied address or Host header.
+    if (req.url === '/api/access') {
+      if (password.length !== 32 || env.RENDER_SERVICE_ID !== 'srv-dcohcbss728c7394tst0')
+        return json(403, { error: 'Email access is only available on the original Studio.' });
+      if (Date.now() < nextMail)
+        return json(429, { error: 'Check the company inbox or try again in one minute.' });
+      nextMail = Date.now() + 60000;
+      const code = random(),
+        key = digest(code).toString('hex');
+      for (const [k, expiry] of links) if (expiry < Date.now()) links.delete(k);
+      links.set(key, Date.now() + 600000);
+      try {
+        const r = await request('https://omixelo.com/api/assistant/contact', {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(15000),
+          headers: { 'Content-Type': 'application/json', Origin: 'https://omixelo.com' },
+          body: JSON.stringify({
+            visitor: randomUUID(),
+            requestId: randomUUID(),
+            confirmed: true,
+            name: 'Omixelo Studio',
+            email: 'whatsapp-chat@omixelo.com',
+            message:
+              'Private Studio sign-in. Only open this link if you requested access. It expires in 10 minutes. Please do not forward it.\n\nhttps://whatsapp-ycloud.onrender.com/#access=' +
+              code,
+          }),
+        });
+        if (r.ok && (await r.json()).sent === true) return json(200, { sent: true });
+      } catch {}
+      links.delete(key);
+      return json(502, { error: 'Could not send the link. Try again in a minute.' });
+    }
+    if (req.url === '/api/login' || req.url === '/api/redeem') {
       const ip = req.headers['x-forwarded-for']?.split(',').at(-1).trim() || req.socket.remoteAddress;
       if (limited(ip, 12)) return json(429, { error: 'Try again in one minute.' });
       const supplied = digest(req.headers.authorization || '');
-      if (password.length !== 32 || !timingSafeEqual(password, supplied))
+      if (req.url === '/api/redeem') {
+        const key = supplied.toString('hex');
+        if (!(links.get(key) > Date.now()))
+          return json(401, { error: 'This link expired or has already been used. Request a new one.' });
+        links.delete(key);
+      } else if (password.length !== 32 || !timingSafeEqual(password, supplied))
         return json(401, { error: 'Check your studio password.' });
       const id = random();
       if (sessions.size >= 20) sessions.delete(sessions.keys().next().value);

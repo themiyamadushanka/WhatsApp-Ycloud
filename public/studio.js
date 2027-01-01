@@ -44,13 +44,13 @@ function notify(s) {
   $('toast').hidden = false;
   timer = setTimeout(() => ($('toast').hidden = true), 4500);
 }
-async function api(path, body = {}, password) {
+async function api(path, body = {}, credential) {
   const r = await fetch('/api/' + path, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'x-studio': '1',
-      ...(password ? { Authorization: password } : {}),
+      ...(credential ? { Authorization: credential } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -66,12 +66,11 @@ async function api(path, body = {}, password) {
 }
 function requireSignIn() {
   if (state) return true;
-  $('autherror').textContent = '';
-  $('dialog').showModal();
-  $('password').focus();
+  $('access').focus();
   return false;
 }
 function status() {
+  document.body.classList.toggle('guest', !state);
   $('env').textContent = state
     ? state.config.ai && state.gemini
       ? 'WhatsApp AI on'
@@ -321,20 +320,19 @@ $('login').onclick = async () => {
     notify(e.message);
   }
 };
-$('cancel').onclick = () => $('dialog').close();
-$('signin').onsubmit = async (e) => {
-  e.preventDefault();
+$('access').onclick = async () => {
+  const b = $('access');
+  b.disabled = true;
+  $('accessNote').textContent = 'Sending…';
   try {
-    state = await api('login', {}, $('password').value.trim());
-    $('dialog').close();
-    if (!edited) restore(state.config);
-    else refresh();
-    notify('Signed in. Test your draft before publishing.');
-    if (location.hash === '#sales') showSales();
+    await api('access');
+    $('accessNote').textContent = 'Check the company inbox. Open the link within 10 minutes.';
+    b.textContent = 'Send again';
+    setTimeout(() => (b.disabled = false), 60000);
   } catch (e) {
-    $('autherror').textContent = e.message;
+    $('accessNote').textContent = e.message;
+    b.disabled = false;
   }
-  $('password').value = '';
 };
 $('publish').onclick = () => {
   if (!requireSignIn()) return;
@@ -447,7 +445,12 @@ try {
     $('draft').textContent = 'Device draft loaded · Check before publishing';
   }
 } catch {}
-api('status')
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#access=')) location.reload();
+});
+const access = location.hash.match(/^#access=([a-f0-9]{64})$/)?.[1];
+if (access) window.history.replaceState(null, '', location.pathname);
+(access ? api('redeem', {}, access) : api('status'))
   .then((data) => {
     if (!data.config) return;
     if (location.hash === '#sales') queueMicrotask(() => showSales());
@@ -455,7 +458,9 @@ api('status')
     if (!edited) restore(state.config);
     else refresh();
   })
-  .catch(() => {});
+  .catch((e) => {
+    $('accessNote').textContent = e.message;
+  });
 
 const salesButton = (label, onClick) => {
   const b = el('button', 'outline', label);

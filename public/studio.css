@@ -876,3 +876,62 @@ dialog::backdrop {
     gap: 8px;
   }
 }
+.access,
+.guest #builder,
+.guest .heading,
+.guest #login,
+.guest .switch,
+.guest #env {
+  display: none;
+}
+.guest .access {
+  display: block;
+  padding: clamp(24px, 4vw, 52px);
+}
+.guest .grid {
+  max-width: 960px;
+  margin: 6vh auto;
+  align-items: center;
+  grid-template-columns: 1fr 1fr;
+  gap: 4vw;
+}
+.access h1 {
+  margin: 14px 0 10px;
+}
+.access .primary {
+  width: 100%;
+  margin: 28px 0 12px;
+}
+.access p {
+  line-height: 1.55;
+}
+#accessNote {
+  font-size: 13px;
+}
+.eyebrow {
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  color: var(--purple);
+}
+.extra {
+  margin-top: 22px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.extra summary {
+  cursor: pointer;
+  color: var(--purple);
+  font-weight: 600;
+  font-size: 14px;
+}
+.extra[open] summary {
+  margin-bottom: 14px;
+}
+@media (max-width: 780px) {
+  .guest .grid {
+    grid-template-columns: 1fr;
+    max-width: 480px;
+    margin: 20px auto;
+  }
+}

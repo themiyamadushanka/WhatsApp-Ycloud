@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="icon" href="data:," />
-    <title>Omixelo · Agent studio</title>
+    <title>Omixelo · WhatsApp</title>
     <link rel="stylesheet" href="/studio.css" />
     <script type="module" src="/studio.js"></script>
   </head>
-  <body>
+  <body class="guest">
     <header>
       <div class="wrap bar">
         <div class="brand">
@@ -23,7 +23,7 @@
               <path d="M6 16v5m6-11v15m6-20v25m6-18v14m6-12v6" /></svg></span
           >Omixelo
         </div>
-        <span class="divider"></span><span class="crumb">Agent studio</span> <span class="spacer"></span
+        <span class="divider"></span><span class="crumb">WhatsApp</span> <span class="spacer"></span
         ><span id="env">Preview mode</span
         ><button class="outline" id="login"><i data-icon="lock"></i><span>Sign in</span></button>
       </div>
@@ -31,8 +31,8 @@
     <main class="wrap">
       <div class="heading">
         <div>
-          <h1>Reply builder</h1>
-          <p>Design your WhatsApp replies and try them in real time.</p>
+          <h1>WhatsApp assistant</h1>
+          <p>Edit replies and test before publishing.</p>
         </div>
         <div class="actions">
           <button class="outline" id="sales">Sales</button>
@@ -51,10 +51,17 @@
         </div>
       </div>
       <section class="grid">
-        <article class="card">
+        <aside class="card access">
+          <span class="eyebrow">OMIXELO STUDIO</span>
+          <h1>WhatsApp assistant</h1>
+          <p>Manage customer requests, update pricing and test replies.</p>
+          <button id="access" class="primary">Email me a sign-in link</button>
+          <p id="accessNote" role="status">The link goes to the company inbox.</p>
+        </aside>
+        <article class="card" id="builder">
           <div class="tabs">
-            <button class="selected" id="buttons"><i data-icon="list"></i>Message &amp; buttons</button
-            ><button id="agent"><i data-icon="tune"></i>Agent settings</button>
+            <button class="selected" id="buttons"><i data-icon="list"></i>Replies</button
+            ><button id="agent"><i data-icon="tune"></i>Settings</button>
           </div>
           <div class="panel" id="editor">
             <label for="welcome">Welcome message</label>
@@ -74,25 +81,25 @@
             <p class="hint">Edit the menu and facts Gemini uses for its replies.</p>
             <div id="options"></div>
             <button class="add" id="add">＋ Add button</button>
-            <div class="triggers">
-              <label for="triggers">Greeting keywords</label><input id="triggers" maxlength="300" />
-              <p class="hint">Separate with commas. Customers can also ask in their own words.</p>
-            </div>
+            <details class="extra">
+              <summary>Greeting keywords</summary>
+              <div class="triggers">
+                <label for="triggers">Greeting keywords</label><input id="triggers" maxlength="300" />
+                <p class="hint">Separate with commas. Customers can also ask in their own words.</p>
+              </div>
+            </details>
           </div>
           <div class="panel" id="settings" hidden>
             <label for="business">Business name</label><input id="business" maxlength="64" />
             <label for="instructions">Agent instructions</label
             ><textarea id="instructions" rows="6" maxlength="3500"></textarea>
-            <label class="toggle"
-              ><input type="checkbox" id="ai" /><span>Gemini for text and button taps</span></label
-            >
-            <p class="hint">
-              Gemini sees text, button taps, attachment types and up to six recent exchanges. It shows
-              buttons for specific choices and menu requests. Publish to apply this to WhatsApp.
-            </p>
-            <label for="fallback">Backup reply</label
-            ><textarea id="fallback" rows="3" maxlength="1000"></textarea>
-            <p class="hint">Sent once when no rule matches and Gemini is off or unavailable.</p>
+            <label class="toggle"><input type="checkbox" id="ai" /><span>AI replies</span></label>
+            <details class="extra">
+              <summary>Backup reply</summary>
+              <label for="fallback">Backup reply</label
+              ><textarea id="fallback" rows="3" maxlength="1000"></textarea>
+              <p class="hint">Sent once when no rule matches and Gemini is off or unavailable.</p>
+            </details>
           </div>
           <div class="foot">
             <i data-icon="check"></i
@@ -101,7 +108,7 @@
         </article>
         <article class="card preview">
           <div class="previewhead">
-            <h2><span class="dot"></span>Test agent</h2>
+            <h2><span class="dot"></span>Preview</h2>
             <div class="switch">
               <button id="chat" class="selected"><i data-icon="chat"></i>Chat</button
               ><button id="voice"><i data-icon="mic"></i>Voice</button>
@@ -148,19 +155,6 @@
         </article>
       </section>
     </main>
-    <dialog id="dialog">
-      <form id="signin">
-        <h2>Sign in to Omixelo</h2>
-        <p>Unlock Gemini chat, voice tests and publishing.</p>
-        <label for="password">Studio password</label
-        ><input type="password" id="password" autocomplete="current-password" required />
-        <p id="autherror" role="alert"></p>
-        <div class="row">
-          <button class="outline" type="button" id="cancel">Cancel</button
-          ><button class="primary">Sign in</button>
-        </div>
-      </form>
-    </dialog>
     <dialog id="confirm">
       <h2>Publish to WhatsApp?</h2>
       <p id="notice"></p>
