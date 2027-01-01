@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { conversations } from './bot.js';
+import { createSales } from './sales-store.js';
 import { createStudio } from './studio.js';
 
 function validSignature(header, raw, secret) {
@@ -37,7 +38,7 @@ async function sendReply(message, apiKey, request, reply) {
   await response.body?.cancel();
   if (!response.ok) {
     console.error('YCloud rejected reply, HTTP', response.status);
-    throw new Error('Send failed');
+    throw Object.assign(new Error('Send failed'), { rejected: true });
   }
 }
 
@@ -46,6 +47,7 @@ export function createBot(env = process.env, request = fetch, dial) {
   // Share pending sends across concurrent retries. Keep successful IDs for 24 hours.
   const recent = new Map();
 
+  const sales = createSales(env, request);
   const handle = conversations(env.YCLOUD_BRIDGE_TOKEN, request);
   const server = createServer(async (req, res) => {
     const finish = (status) => res.writeHead(status).end();
@@ -91,7 +93,12 @@ export function createBot(env = process.env, request = fetch, dial) {
 
     const id = msg.id;
     if (!recent.has(id)) {
-      const send = handle(studio.config(), msg, (reply) => sendReply(msg, key, request, reply))
+      const config = studio.config();
+      const route =
+        msg.to === sales.number && sales.enabled && config.ai && env.SALES_DISABLED !== '1'
+          ? sales.handle
+          : handle;
+      const send = route(config, msg, (reply) => sendReply(msg, key, request, reply))
         .then(() => {
           setTimeout(() => recent.delete(id), 86400000).unref();
         })
@@ -109,13 +116,16 @@ export function createBot(env = process.env, request = fetch, dial) {
       return finish(502); // Let YCloud retry.
     }
   });
-  const studio = createStudio(server, env, request, dial);
+  server.once('close', () => sales.close());
+  const studio = createStudio(server, env, request, dial, sales);
   return server;
 }
 
 if (import.meta.main) {
   const port = process.env.PORT || 3000;
-  createBot({ BOT_FILE: '.bot.json', ...process.env }).listen(port, '0.0.0.0', () =>
-    console.log('Listening on port', port),
+  createBot({ SALES_FILE: '.sales.sqlite', BOT_FILE: '.bot.json', ...process.env }).listen(
+    port,
+    '0.0.0.0',
+    () => console.log('Listening on port', port),
   );
 }

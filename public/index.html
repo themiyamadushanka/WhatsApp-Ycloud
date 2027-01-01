@@ -35,6 +35,7 @@
           <p>Design your WhatsApp replies and try them in real time.</p>
         </div>
         <div class="actions">
+          <button class="outline" id="sales">Sales</button>
           <button id="more" title="Draft options" aria-label="Draft options" class="outline">
             <i data-icon="dots"></i>
           </button>
@@ -169,5 +170,17 @@
       </div>
     </dialog>
     <div id="toast" role="status" hidden></div>
+    <dialog id="orders" aria-labelledby="orders-title">
+      <div class="row">
+        <h2 id="orders-title">WhatsApp sales</h2>
+        <button class="outline" id="done">Close</button>
+      </div>
+      <p>Free Render storage resets on restart. Keep your team emails for follow-up.</p>
+      <div class="row">
+        <button class="outline" id="refreshSales">Refresh</button
+        ><button class="outline" id="rates">Edit prices</button>
+      </div>
+      <div id="pipeline"></div>
+    </dialog>
   </body>
 </html>

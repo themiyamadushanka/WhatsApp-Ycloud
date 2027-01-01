@@ -17,7 +17,7 @@ Four founders with computer science and engineering backgrounds started Omixelo 
 - **Artificial Intelligence:** Custom AI assistants that answer questions from company documents (guides, policies, FAQs) or triage incoming requests.
 - **Workflow Automation:** Connecting existing tools so events like new orders automatically update stock, create tasks, and notify staff.
 - **Business Systems:** Centralized order, inventory, and customer tracking platforms.
-- **Pricing & Timelines:** Custom-quoted per project depending on features, design, and integrations. Clients can start with just an idea via the project form at omixelo.com/project.
+- **Pricing & Timelines:** Discuss project requirements and pricing directly in WhatsApp. Our team confirms delivery dates.
 
 ## STEM Education & Podcast
 - **STEM Education:** Project-based learning in programming, robotics, and AI ("Learn by making"). Learning platform is currently in development; learners can email contact@omixelo.com for upcoming sessions.

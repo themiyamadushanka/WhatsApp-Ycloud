@@ -796,3 +796,83 @@ dialog::backdrop {
     border-radius: 14px;
   }
 }
+#orders {
+  width: min(94%, 860px);
+  max-height: 90dvh;
+  overflow: auto;
+}
+#orders .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#orders select {
+  padding: 8px;
+  border-radius: 8px;
+  font: inherit;
+  border: 1px solid #ccd1dc;
+  background: white;
+}
+#orders details {
+  border-top: 1px solid #dae0ea;
+  padding: 15px 0;
+  overflow-wrap: anywhere;
+}
+#orders summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+}
+#orders p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#orders .attention {
+  color: #ab3816;
+}
+#orders .rate {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+#orders .rate input {
+  min-width: 0;
+}
+#orders #pipeline {
+  margin: 20px 0;
+}
+#orders .notice {
+  font-size: 14px;
+  color: #ab3816;
+}
+#orders .rate input {
+  padding: 9px 6px;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+#orders .rate input::-webkit-inner-spin-button {
+  appearance: none;
+}
+@media (max-width: 600px) {
+  #orders {
+    padding: 18px;
+  }
+  #orders .rate {
+    grid-template-columns: 1fr 1fr;
+    margin: 16px 0;
+    gap: 6px;
+  }
+  #orders .rate span {
+    grid-column: 1/-1;
+  }
+  #orders .rate input:only-of-type {
+    grid-column: 1/-1;
+  }
+  .heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

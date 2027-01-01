@@ -111,7 +111,7 @@ test('menu buttons give distinct replies and customers can reopen the menu', asy
     buttons.map((b) => b.reply.title),
     ['Our services', 'Get a quote', 'Contact us'],
   );
-  const expected = [/software/, /Pricing/, /call/];
+  const expected = [/software/, /LKR 10,000/, /call/];
   for (const [i, button] of buttons.entries()) {
     assert.equal(button.type, 'reply');
     const result = await send({
@@ -422,7 +422,7 @@ test('Omixelo profile grounds chat and stays out of other business prompts', asy
     await handle({ ...defaults, business, options: [] }, message, () => {});
   }
   assert.match(prompts[0], /automatically update stock/);
-  assert.match(prompts[0], /omixelo.com\/project/);
+  assert.doesNotMatch(prompts[0], /omixelo.com\/project/);
   assert.match(prompts[0], /Thuvishka Dasanayaka/);
   assert.ok(prompts[0].length <= 12000);
   assert.doesNotMatch(prompts[1], /Thuvishka|automatically update stock/);
@@ -445,4 +445,30 @@ test('company support rejects familiar address and laughter before delivery', as
   }
   assert.equal(delivered.length, 1);
   assert.doesNotMatch(delivered[0], /machan|hehe|😂/i);
+});
+
+test('only the original Omixelo number routes signed messages to sales', async (t) => {
+  const { post, calls, base } = await setup(
+    t,
+    { ...credentials, YCLOUD_BRIDGE_TOKEN: 'test' },
+    [],
+    () => ({
+      answer: 'go to our website',
+      sales: { action: 'price', plan: 'mini', complexity: 'simple' },
+    }),
+  );
+  const e = {
+    ...event,
+    whatsappInboundMessage: { ...message, to: '+94701464455', text: { body: 'mini website price?' } },
+  };
+  assert.equal(await post(e), 204);
+  assert.equal(await post(e), 204);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].body.format, 'sales');
+  assert.match(calls[1].body.interactive.body.text, /10,000/);
+  assert.equal(
+    (await fetch(base + '/api/sales', { method: 'POST', headers: { 'x-studio': '1' }, body: '{}' }))
+      .status,
+    401,
+  );
 });

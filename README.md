@@ -27,3 +27,15 @@ The server checks the raw YCloud signature, groups requests by business and cust
 ## Omixelo chat knowledge
 
 The server loads a local [company profile](omixelo-company-profile.md) from [whatsapp-call-bot at aaad09b](https://github.com/themiyamadushanka/whatsapp-call-bot/blob/aaad09b/omixelo-company-profile.md). Chat uses it when the business name matches Omixelo, ignoring case and surrounding spaces. Published edits take priority. Update the local file and redeploy to refresh it. Large drafts can leave room for only part of the profile in the 12,000-character prompt.
+
+## Omixelo sales on the single-number service
+
+This is the original YCloud webhook on main. It uses the existing Gemini bridge in sales mode for Omixelo WhatsApp ending 4455. The call system and other numbers keep their existing routes. Set SALES_DISABLED=1 to return this number to the earlier conversation handler. Keep AI enabled and the existing bridge token configured for sales mode.
+
+Open Studio, sign in, and choose Sales to see recent customer requests, stage, paused chats, quote details and email status. Pause AI before replying manually in WhatsApp. Resume AI when finished. Paused messages are recorded and never replayed. The pricing editor updates future quotes only. The signed-in chat preview uses the current catalogue and simulates the intake without writing leads or sending messages.
+
+The displayed LKR package prices are regular prices. Online store and AI ranges are estimates. Review catalog.js for the approved add-ons. The server calculates all amounts. An order reference records an inquiry and does not confirm payment, delivery or a contract.
+
+The call assistant's contact endpoint receives an internal email request on purchase interest, price acceptance, confirmed submission or escalation. Check delivery means the response was ambiguous. Verify the inbox before using Retry email. Never log full provider bodies. Email delivery is distinct from WhatsApp delivery.
+
+Free Render uses ephemeral SQLite in .sales.sqlite, including recent messages, quote snapshots, status, rate edits, delivery records and pauses. Spin-down, restart or redeploy can clear all of these. Keep received emails for follow-up. To use a persistent volume later, set SALES_FILE to a private writable path on that volume. Run a single instance. The SQLite file contains customer data and should never be committed. Run npm test with Node 24 for simulated requests.

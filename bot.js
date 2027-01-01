@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { decide, promptFor, aiMessage } from './public/reply.js';
 
-// Snapshot from themiyamadushanka/whatsapp-call-bot at aaad09b.
-const profile = readFileSync(new URL('./omixelo-company-profile.md', import.meta.url), 'utf8');
+// Snapshot from themiyamadushanka/whatsapp-call-bot at d8fe0d4, with the website order redirect removed.
+export const profile = readFileSync(new URL('./omixelo-company-profile.md', import.meta.url), 'utf8');
 
 function chatInstructions(config, turn) {
   const base = promptFor(config, false, turn);
@@ -10,7 +10,7 @@ function chatInstructions(config, turn) {
   const guidance = [
     'Use the following Omixelo profile as reference facts. Published business edits take priority.',
     'For service questions, give practical examples from the profile. For a shop, explain how an order can update stock and alert staff. Tailor examples to the customer. For follow-ups add detail instead of repeating a summary.',
-    'Share a relevant link only when useful. Keep answers short.',
+    'Keep quotes and order requests inside WhatsApp. Only share links when asked. Keep answers short.',
   ].join(' ');
   // Respect the pool limit even for a large custom draft. Include only complete lines.
   let instruction = base;
@@ -23,7 +23,7 @@ function chatInstructions(config, turn) {
 
 export const pool = 'https://whresponse-gemini-tts.onrender.com/ycloud';
 // Catch familiar address and laughter even if earlier chat history contains them.
-const informal =
+export const informal =
   /\b(?:machan+g?|machang|machn|mchn|mcn|bro+|buddy|dude|lol|lmao|(?:ha){2,}|(?:he){2,}|athal)\b|මචං|මචන්|ආතල්|[😂🤣😆😜🤪]/iu;
 
 export async function respond(config, message, history, token, request, timeout = 65000) {

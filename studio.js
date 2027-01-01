@@ -22,7 +22,13 @@ function startConfig(env) {
   return c;
 }
 
-export function createStudio(server, env, request, dial = (url, opts) => new WebSocket(url, opts)) {
+export function createStudio(
+  server,
+  env,
+  request,
+  dial = (url, opts) => new WebSocket(url, opts),
+  sales,
+) {
   let current = startConfig(env);
   const password = env.ADMIN_PASSWORD
     ? digest(env.ADMIN_PASSWORD)
@@ -175,6 +181,13 @@ export function createStudio(server, env, request, dial = (url, opts) => new Web
     } catch {
       return json(400, { error: 'Invalid request.' });
     }
+    if (req.url === '/api/sales') {
+      try {
+        return json(200, await sales.admin(data));
+      } catch (e) {
+        return json(400, { error: e.code ? 'Cannot load sales' : e.message });
+      }
+    }
     const c = data?.config;
     const error = validate(c);
     if (error) return json(400, { error });
@@ -215,6 +228,11 @@ export function createStudio(server, env, request, dial = (url, opts) => new Web
         : button
           ? { button: { payload: button, text: input } }
           : { text: { body: input } };
+      if (data.sales && token && c.ai && !attachment) {
+        // Previews never enter live conversation storage or send email.
+        const out = await sales.preview(c, message, data.lead, history);
+        return json(200, out);
+      }
       return json(200, await respond(c, message, history, token, request));
     }
     return json(404, {});

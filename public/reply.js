@@ -3,15 +3,13 @@ const options = [
     id: 'omixelo_services',
     title: 'Our services',
     keywords: 'services, solutions, සේවා',
-    answer:
-      'We build custom software, AI tools and automations. We also offer STEM education. Explore our work at https://omixelo.com',
+    answer: 'We build custom software, AI tools and automations. We also offer STEM education.',
   },
   {
     id: 'omixelo_quote',
     title: 'Get a quote',
     keywords: 'pricing, price, cost, quote, මිල',
-    answer:
-      'Pricing depends on the project. Email contact@omixelo.com with what you want to build and your target date to request a quote.',
+    answer: 'Mini and portfolio websites are LKR 10,000. What would you like to build?',
   },
   {
     id: 'omixelo_contact',

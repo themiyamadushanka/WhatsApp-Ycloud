@@ -35,6 +35,7 @@ let c = structuredClone(defaults),
   timer,
   generation = 0,
   history = [],
+  previewLead,
   call,
   muted;
 function notify(s) {
@@ -203,6 +204,7 @@ function restart() {
   $('composer').querySelector('button').disabled = false;
   feed.replaceChildren();
   history = [];
+  previewLead = undefined;
   append(el('div', 'day', 'Today'));
   if (state?.gemini && c.ai) {
     append(el('div', 'meta', 'Sample menu · Type a message or tap a button'));
@@ -230,10 +232,20 @@ async function send(input, button) {
       append(el('div', 'meta', 'Sign in to try Gemini. Showing local rules.'));
     }
     if (ask && state) {
-      const data = await api('chat', { config: c, input, button, history });
+      const data = await api('chat', {
+        config: c,
+        input,
+        button,
+        history,
+        sales: true,
+        lead: previewLead,
+      });
       if (epoch !== generation) return;
+      previewLead = data.lead;
+      if (data.alert) append(el('div', 'meta', 'Preview only · ' + data.alert + ' · No email sent'));
       result = data.result;
-      if (data.source !== 'gemini') append(el('div', 'meta', 'Gemini unavailable · Using local rules'));
+      if (!data.lead && data.source !== 'gemini')
+        append(el('div', 'meta', 'Gemini unavailable · Using local rules'));
     }
     if (result) {
       display(result);
@@ -318,6 +330,7 @@ $('signin').onsubmit = async (e) => {
     if (!edited) restore(state.config);
     else refresh();
     notify('Signed in. Test your draft before publishing.');
+    if (location.hash === '#sales') showSales();
   } catch (e) {
     $('autherror').textContent = e.message;
   }
@@ -437,8 +450,186 @@ try {
 api('status')
   .then((data) => {
     if (!data.config) return;
+    if (location.hash === '#sales') queueMicrotask(() => showSales());
     state = data;
     if (!edited) restore(state.config);
     else refresh();
   })
   .catch(() => {});
+
+const salesButton = (label, onClick) => {
+  const b = el('button', 'outline', label);
+  b.type = 'button';
+  b.onclick = onClick;
+  return b;
+};
+let salesData;
+async function showSales(update = {}) {
+  if (!requireSignIn()) return;
+  const list = $('pipeline');
+  try {
+    const data = await api('sales', update);
+    if (!state) return;
+    salesData = data;
+    if (!$('orders').open) $('orders').showModal();
+    const count = (f) => data.rows.filter(f).length;
+    const orders = count((r) => r.reference);
+    list.replaceChildren(
+      el(
+        'p',
+        '',
+        data.rows.length +
+          ' recent inquiries · ' +
+          count((r) => r.paused) +
+          ' paused · ' +
+          orders +
+          ' submitted · ' +
+          Math.round((orders * 100) / (data.rows.length || 1)) +
+          '% submitted',
+      ),
+    );
+    if (!data.rows.length)
+      list.append(el('p', '', 'New requests and email delivery status will appear here.'));
+    for (const r of data.rows) {
+      const item = el('details', '');
+      item.open = r.id === update.id;
+      const pending = r.alerts.some((a) => a.status !== 'Sent');
+      item.append(
+        el(
+          'summary',
+          r.paused || pending ? 'attention' : '',
+          [
+            r.details.name || r.phone,
+            r.quote?.label || r.details.service,
+            r.price,
+            r.stage,
+            r.paused ? 'Paused' : '',
+            pending ? 'Check email' : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+      );
+      item.append(
+        el(
+          'p',
+          '',
+          [r.phone, r.reference, new Date(r.updated).toLocaleString(), r.reason]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+      );
+      item.append(
+        el(
+          'p',
+          '',
+          Object.entries(r.details)
+            .map(([key, v]) => key + ' — ' + v)
+            .join('\n'),
+        ),
+      );
+      if (r.quote)
+        item.append(
+          el(
+            'p',
+            '',
+            [
+              r.quote.label,
+              ...r.quote.lines.map((l) => l.qty + ' × ' + l.label),
+              r.quote.estimate ? 'Estimate' : 'Price',
+              r.price,
+              'v' + r.quote.version,
+            ].join(' · '),
+          ),
+        );
+      for (const turn of r.turns) {
+        item.append(
+          el(
+            'p',
+            '',
+            'Customer · ' +
+              turn.input +
+              (turn.reply ? '\n' + turn.sent + ' · ' + turn.reply : '\nHeld for team'),
+          ),
+        );
+      }
+      for (const a of r.alerts) {
+        item.append(el('p', a.status === 'Sent' ? '' : 'attention', a.kind + ' · Email ' + a.status));
+        if (['Failed', 'Check delivery'].includes(a.status))
+          item.append(
+            salesButton('Retry email', () => {
+              if (confirm('Check the team inbox first. Retry this email?'))
+                showSales({ action: 'retry', id: a.id });
+            }),
+          );
+      }
+      if (r.active) {
+        const controls = el('div', 'row'),
+          sel = el('select', '');
+        sel.setAttribute('aria-label', 'Request stage');
+        for (const s of data.stages) sel.add(new Option(s, s, false, s === r.stage));
+        sel.onchange = () => showSales({ action: 'stage', id: r.id, stage: sel.value });
+        controls.append(
+          sel,
+          salesButton(r.paused ? 'Resume AI' : 'Pause AI', () =>
+            showSales({ action: 'pause', id: r.id, paused: !r.paused }),
+          ),
+        );
+        if (/^\+\d{7,15}$/.test(r.phone)) {
+          const link = el('a', '', 'Open WhatsApp');
+          link.href = 'https://wa.me/' + r.phone.slice(1);
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          controls.append(link);
+        }
+        item.append(controls);
+      }
+      list.append(item);
+    }
+  } catch (e) {
+    if ($('orders').open) list.prepend(el('p', 'notice', e.message));
+    else notify(e.message);
+  }
+}
+$('sales').onclick = () => showSales();
+$('done').onclick = () => $('orders').close();
+$('orders').onclose = () => {
+  $('pipeline').replaceChildren();
+  salesData = null;
+};
+$('refreshSales').onclick = () => showSales();
+$('rates').onclick = () => {
+  const { labels, card } = salesData;
+  const form = el('form', '');
+  form.append(
+    el('p', '', 'LKR · Edit fixed prices or estimate ranges. Existing quotes keep their saved amounts.'),
+  );
+  for (const [id, { label, range }] of Object.entries(labels)) {
+    const row = el('div', 'rate');
+    row.append(el('span', '', (id.startsWith('extra_') ? '+ ' : '') + label));
+    card.prices[id].slice(0, range ? 2 : 1).forEach((v, i) => {
+      const field = el('input', '');
+      field.type = 'number';
+      field.min = 1;
+      field.max = 10000000;
+      field.required = true;
+      field.name = id + i;
+      field.value = v;
+      field.setAttribute('aria-label', label + (range ? (i ? ' maximum' : ' minimum') : ' price'));
+      row.append(field);
+    });
+    form.append(row);
+  }
+  const submit = el('button', 'primary', 'Save prices');
+  form.append(submit);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const prices = {};
+    for (const id in labels)
+      prices[id] = [0, 1].map((i) =>
+        Number(form.elements[id + i]?.value || form.elements[id + 0].value),
+      );
+    showSales({ action: 'card', version: card.version, prices });
+  };
+  $('pipeline').replaceChildren(form);
+};
